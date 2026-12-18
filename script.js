@@ -1,0 +1,1054 @@
+(function () {
+'use strict';
+/* ===== KIRANA MAIN ULAR TANGGA - dibuat oleh KIRANA CANTIK ===== */
+/* ---------- util ---------- */
+const VERSION = '1.0.0';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rndInt = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+/* ---------- penyimpanan lokal (localStorage, aman bila diblokir) ---------- */
+const mem = {};
+const store = {
+  get(k, def) {
+    try { const v = localStorage.getItem('kut.' + k); return v == null ? (k in mem ? mem[k] : def) : JSON.parse(v); }
+    catch (e) { return k in mem ? mem[k] : def; }
+  },
+  set(k, v) { mem[k] = v; try { localStorage.setItem('kut.' + k, JSON.stringify(v)); } catch (e) { /* penyimpanan penuh/diblokir */ } },
+  del(k) { delete mem[k]; try { localStorage.removeItem('kut.' + k); } catch (e) { } }
+};
+
+const AVATARS = ['🧕', '👧', '👦', '🧒', '👩', '👨', '🐱', '🐶', '🐰', '🦊', '🐼', '🦁', '🐯', '🐸', '🦄', '🤖', '🐵', '🐧'];
+const COLORS = ['#e8264f', '#2f7df6', '#1fb04b', '#f5b400', '#8f45e8', '#ff7a1a', '#00b8c4', '#ff4fa3'];
+
+const DEFAULT_SETTINGS = {
+  questions: 'wajib',      // wajib | opsional | mati
+  music: true, sound: true,
+  theme: 'pelangi',
+  speed: 'normal',         // lambat | normal | cepat
+  difficulty: 'campuran',  // 1..4 | campuran
+  time: 0,                 // detik, 0 = tanpa batas
+  mode: 'klasik',
+  count: 'cpu',            // cpu | 2 | 3 | 4
+  rules: { six: true, exact: true, snakeSave: false, ladderFail: false },
+  players: [
+    { name: 'Kirana', avatar: '🧕', color: COLORS[0] },
+    { name: 'Rafi', avatar: '👦', color: COLORS[1] },
+    { name: 'Siti', avatar: '👧', color: COLORS[2] },
+    { name: 'Dika', avatar: '🧒', color: COLORS[3] }
+  ]
+};
+function loadSettings() {
+  const s = store.get('settings', null) || {};
+  const d = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+  const out = Object.assign(d, s);
+  out.rules = Object.assign({}, DEFAULT_SETTINGS.rules, s.rules || {});
+  out.players = DEFAULT_SETTINGS.players.map((p, i) => Object.assign({}, p, (s.players && s.players[i]) || {}));
+  return out;
+}
+let S = loadSettings();
+const saveSettings = () => store.set('settings', S);
+
+const DEFAULT_STATS = () => ({ games: 0, wins: 0, correct: 0, wrong: 0, ladders: 0, snakes: 0, finishes: 0, perfect: 0, totalScore: 0, players: {}, ach: {} });
+let ST = Object.assign(DEFAULT_STATS(), store.get('stats', {}));
+let HIST = store.get('history', []);
+const saveStats = () => store.set('stats', ST);
+const saveHist = () => store.set('history', HIST);
+
+/* ---------- tema ---------- */
+const THEMES = [
+  { id: 'pelangi', name: 'Pelangi', icon: '🌈', bg: 'linear-gradient(160deg,#ffd6ec,#fff3b0 35%,#c9f5c0 65%,#bfe3ff)', ink: '#3b1a5a', panel: '#ffffffee', pink: '#3b1a5a', a1: '#ff6fb5', a2: '#d6338c', board: '#ffffff', cells: ['#ffd1e8', '#fff3a8', '#bfe9ff', '#c9f5c0', '#ffd9a8', '#e0ccff'], cellInk: '#2b2140', deco: ['🌈', '⭐', '☁️', '🎲', '🌟'] },
+  { id: 'pinkcute', name: 'Pink Cute', icon: '🎀', bg: 'linear-gradient(160deg,#ffe3f1,#ffc1e0 60%,#ffd9ec)', ink: '#7a1b55', panel: '#fff5faee', pink: '#7a1b55', a1: '#ff8ac6', a2: '#e23a96', board: '#fff5fa', cells: ['#ffd6ea', '#fff0f8', '#ffc2de', '#ffe4f1', '#ffb3d6', '#ffeaf5'], cellInk: '#6a1448', deco: ['🎀', '💖', '🌸', '🍓', '✨'] },
+  { id: 'galaxy', name: 'Galaxy', icon: '🪐', bg: 'linear-gradient(160deg,#120a3a,#2a1370 50%,#4a1b8a)', ink: '#f1e9ff', panel: '#1e0f50f2', pink: '#f1e9ff', a1: '#9b6bff', a2: '#5a2bd6', board: '#1a0f4a', cells: ['#3b2a8a', '#2f3fa8', '#5a2a9a', '#27508f', '#43307f', '#6a3aa8'], cellInk: '#ffffff', deco: ['🪐', '⭐', '🌙', '🚀', '✨'] },
+  { id: 'hutan', name: 'Hutan', icon: '🌳', bg: 'linear-gradient(160deg,#d6f7b8,#9fdc86 55%,#6bbf6a)', ink: '#17421f', panel: '#f6fff0ee', pink: '#17421f', a1: '#4fc45a', a2: '#1f8a3a', board: '#f0ffe6', cells: ['#c8f0a8', '#e9f7b0', '#a8e0a0', '#f2e3b0', '#b9e8c0', '#d9f0a0'], cellInk: '#17421f', deco: ['🌳', '🍃', '🦋', '🍄', '🐞'] },
+  { id: 'laut', name: 'Laut', icon: '🌊', bg: 'linear-gradient(160deg,#c9f4ff,#7cc8f5 55%,#3a9be8)', ink: '#0b3a63', panel: '#f2fbffee', pink: '#0b3a63', a1: '#3cc0ff', a2: '#1a74d6', board: '#eafaff', cells: ['#bfeeff', '#d6f6ff', '#9fdcf6', '#c8f3e6', '#aad4ff', '#e2f9ff'], cellInk: '#0b3a63', deco: ['🐠', '🐙', '🐚', '🌊', '🐳'] },
+  { id: 'kartun', name: 'Kartun', icon: '🎨', bg: 'linear-gradient(160deg,#fff3a0,#ffb86b 50%,#ff8aa8)', ink: '#4a2200', panel: '#fffbe8ee', pink: '#4a2200', a1: '#ffa63a', a2: '#e8590c', board: '#fffbe8', cells: ['#ff9aa8', '#ffe066', '#74c0fc', '#8ce99a', '#ffc078', '#da77f2'], cellInk: '#3a1a00', deco: ['🎈', '🎪', '🍭', '🦄', '⭐'] },
+  { id: 'candy', name: 'Candy', icon: '🍭', bg: 'linear-gradient(160deg,#ffd6f5,#d6f0ff 50%,#fff0c8)', ink: '#7a1b6e', panel: '#fff7fdee', pink: '#7a1b6e', a1: '#ff7ad9', a2: '#b53de0', board: '#fff7fd', cells: ['#ffc2f0', '#c2f0ff', '#fff2b8', '#d7c2ff', '#c2ffd8', '#ffd0c2'], cellInk: '#5a1450', deco: ['🍭', '🍬', '🧁', '🍩', '🍦'] },
+  { id: 'dark', name: 'Dark Gaming', icon: '🎮', bg: 'linear-gradient(160deg,#0c0e13,#171b25 60%,#1d2230)', ink: '#e8ecf4', panel: '#1c202cf5', pink: '#e8ecf4', a1: '#3ddc97', a2: '#148a5c', board: '#14171e', cells: ['#2a3040', '#343c50', '#262b38', '#3a4460', '#2d3446', '#3f4a66'], cellInk: '#e8ecf4', deco: ['🎮', '👾', '🕹️', '⚡', '💎'] },
+  { id: 'klasik', name: 'Klasik', icon: '🏛️', bg: 'linear-gradient(160deg,#f6ecd6,#e6d3a8 60%,#d9c08c)', ink: '#3a2a12', panel: '#fffaf0f2', pink: '#3a2a12', a1: '#c9953f', a2: '#7a5518', board: '#fff8e6', cells: ['#f4e3c1', '#fff4d6', '#e9d3a8', '#fbebc8', '#ecd9b0', '#f7e8c8'], cellInk: '#3a2a12', deco: ['🎲', '♟️', '👑', '📜', '🪙'] },
+  { id: 'neon', name: 'Neon', icon: '💡', bg: 'linear-gradient(160deg,#05000f,#12002e 60%,#1d0046)', ink: '#e6fff9', panel: '#0a001ef5', pink: '#e6fff9', a1: '#ff2bd6', a2: '#7a00ff', board: '#050012', cells: ['#0b1d3a', '#2a0a3a', '#06323a', '#3a0a2a', '#1a1040', '#0a3a22'], cellInk: '#7dffef', deco: ['💡', '⚡', '🔮', '✨', '💜'] }
+];
+const themeById = id => THEMES.find(t => t.id === id) || THEMES[0];
+function applyTheme(id) {
+  const t = themeById(id);
+  const r = document.documentElement.style;
+  r.setProperty('--bg', t.bg); r.setProperty('--ink', t.ink); r.setProperty('--panel', t.panel); r.setProperty('--panelInk', t.pink);
+  r.setProperty('--a1', t.a1); r.setProperty('--a2', t.a2); r.setProperty('--boardBg', t.board); r.setProperty('--cellInk', t.cellInk); r.setProperty('--cellGlow', ['galaxy', 'dark', 'neon'].includes(t.id) ? 'rgba(0,0,0,.85)' : 'rgba(255,255,255,.9)');
+  t.cells.forEach((c, i) => r.setProperty('--c' + (i + 1), c));
+  document.body.dataset.theme = t.id;
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', t.a2);
+  // hiasan latar (ringan: 9 elemen saja)
+  const bg = $('#bgdeco'); bg.innerHTML = '';
+  for (let i = 0; i < 9; i++) {
+    const s = document.createElement('span');
+    s.textContent = t.deco[i % t.deco.length];
+    s.style.left = (6 + (i * 11) % 90) + '%'; s.style.top = (5 + (i * 23) % 88) + '%';
+    s.style.fontSize = (26 + (i % 4) * 10) + 'px'; s.style.animationDuration = (5 + (i % 5)) + 's'; s.style.animationDelay = (-i) + 's';
+    bg.appendChild(s);
+  }
+}
+
+/* ---------- kecepatan animasi ---------- */
+const SPEEDS = { lambat: { step: 420, dice: 1300, pause: 700 }, normal: { step: 260, dice: 900, pause: 450 }, cepat: { step: 130, dice: 520, pause: 220 } };
+const spd = () => SPEEDS[S.speed] || SPEEDS.normal;
+
+/* ---------- audio (WebAudio, tanpa file) ---------- */
+const A = { ctx: null, sfx: null, mus: null, timer: null, n: 0 };
+function ac() {
+  try {
+    if (!A.ctx) {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return null;
+      A.ctx = new C();
+      A.sfx = A.ctx.createGain(); A.sfx.gain.value = .55; A.sfx.connect(A.ctx.destination);
+      A.mus = A.ctx.createGain(); A.mus.gain.value = .11; A.mus.connect(A.ctx.destination);
+    }
+    if (A.ctx.state === 'suspended') A.ctx.resume();
+    return A.ctx;
+  } catch (e) { return null; }
+}
+function tone(f, dur, type = 'sine', vol = .4, delay = 0, slideTo = null, dest = null) {
+  const c = ac(); if (!c) return;
+  const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(dest || A.sfx); o.start(t); o.stop(t + dur + .05);
+}
+function noise(dur, vol, delay = 0) {
+  const c = ac(); if (!c) return;
+  const n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = b; f.type = 'bandpass'; f.frequency.value = 1800; g.gain.value = vol;
+  s.connect(f); f.connect(g); g.connect(A.sfx); s.start(c.currentTime + delay);
+}
+const SFX = {
+  click: () => tone(660, .06, 'square', .12),
+  dice: () => { for (let i = 0; i < 9; i++) { noise(.05, .5, i * .07); tone(300 + Math.random() * 400, .05, 'square', .12, i * .07); } },
+  step: () => tone(500 + Math.random() * 90, .08, 'square', .16),
+  ladder: () => [523, 659, 784, 988, 1175, 1568].forEach((f, i) => tone(f, .2, 'triangle', .35, i * .09)),
+  snake: () => { tone(760, .8, 'sawtooth', .28, 0, 120); tone(380, .8, 'square', .12, .05, 70); },
+  right: () => [784, 988, 1319].forEach((f, i) => tone(f, .22, 'sine', .42, i * .1)),
+  wrong: () => { tone(220, .35, 'sawtooth', .3); tone(150, .45, 'sawtooth', .3, .16); },
+  turn: () => { tone(660, .09, 'triangle', .25); tone(880, .12, 'triangle', .25, .09); },
+  win: () => { [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, .26, 'triangle', .4, i * .14)); tone(1568, .8, 'sine', .35, 1); }
+};
+const sfx = n => { if (!S.sound) return; try { SFX[n] && SFX[n](); } catch (e) { } };
+const MEL = [523, 587, 659, 784, 659, 587, 523, 392, 440, 523, 587, 659, 587, 523, 440, 392, 523, 659, 784, 1047, 784, 659, 587, 523, 440, 494, 523, 587, 523, 494, 440, 392];
+function startMusic() {
+  if (!S.music || A.timer) return;
+  if (!ac()) return;
+  A.timer = setInterval(() => {
+    if (!A.ctx || document.hidden) return;
+    const i = A.n++ % MEL.length;
+    tone(MEL[i], .26, 'triangle', .9, 0, null, A.mus);
+    if (i % 4 === 0) tone(MEL[i] / 4, .5, 'sine', 1, 0, null, A.mus);
+  }, 290);
+}
+function stopMusic() { clearInterval(A.timer); A.timer = null; }
+function syncAudioButtons() {
+  const gs = $('#gSound'), gm = $('#gMusic');
+  if (gs) { gs.classList.toggle('off', !S.sound); gs.firstChild.textContent = S.sound ? '🔊' : '🔇'; }
+  if (gm) gm.classList.toggle('off', !S.music);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopMusic(); else if (S.music && A.ctx) startMusic(); });
+// browser baru mewajibkan sentuhan pertama sebelum audio boleh berbunyi
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, function first() { if (S.music) startMusic(); else ac(); }, { once: true, passive: true }));
+
+/* ---------- BANK SOAL ---------- */
+const CATS = { tambah: 'Penjumlahan', kurang: 'Pengurangan', kali: 'Perkalian', bagi: 'Pembagian', pecahan: 'Pecahan', persen: 'Persentase', cerita: 'Soal Cerita', dasar: 'Matematika Dasar', lanjut: 'Matematika Lanjutan' };
+const CAT_KEYS = Object.keys(CATS);
+const DIFFS = { 1: 'Sangat Mudah', 2: 'Mudah', 3: 'Sedang', 4: 'Sulit' };
+const gcd = (a, b) => b ? gcd(b, a % b) : Math.abs(a);
+const lcm = (a, b) => a / gcd(a, b) * b;
+
+function mulberry(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function buildDefaultBank() {
+  const rnd = mulberry(20260101);
+  const ri = (a, b) => Math.floor(rnd() * (b - a + 1)) + a;
+  const rp = arr => arr[Math.floor(rnd() * arr.length)];
+  const shuffle = arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const NAMES = ['Kirana', 'Rafi', 'Siti', 'Dika', 'Nadia', 'Budi', 'Ayu', 'Rendi'];
+  const ITEMS = ['apel', 'permen', 'buku', 'kelereng', 'stiker', 'kue', 'balon', 'pensil'];
+  const fmtRp = n => 'Rp ' + n;
+
+  // 4 pilihan unik: 1 benar + 3 pengecoh dekat
+  function numOpts(ans, fmt = String, allowNeg = false) {
+    const cand = [ans + 1, ans - 1, ans + 2, ans - 2, ans + 10, ans - 10, ans + 5, ans - 5, ans * 2, ans + 3, ans - 3, ans + 4, ans + 20, ans - 20, ans + 100, ans + 6, ans + 7];
+    const uniq = [...new Set(cand.filter(v => v !== ans && (allowNeg || v >= 0)))];
+    const wr = shuffle(uniq).slice(0, 3);
+    let k = 11; while (wr.length < 3) { if (!wr.includes(ans + k) && ans + k !== ans) wr.push(ans + k); k++; }
+    return { all: shuffle([ans, ...wr]).map(fmt), ans: fmt(ans) };
+  }
+  function frac(n, d) { const g = gcd(n, d); n /= g; d /= g; return d === 1 ? String(n) : n + '/' + d; }
+  function fracOpts(n, d, wrongs) {
+    const ans = frac(n, d);
+    const w = [...new Set(wrongs.filter(x => x !== ans))];
+    let k = 1; while (w.length < 3) { const x = frac(n + k, d + (k % 2)); if (x !== ans && !w.includes(x)) w.push(x); k++; }
+    return { all: shuffle([ans, ...w.slice(0, 3)]), ans };
+  }
+
+  const G = {
+    tambah(L) {
+      const [a, b] = [[ri(1, 9), ri(1, 9)], [ri(10, 60), ri(10, 39)], [ri(120, 899), ri(100, 599)], [ri(1200, 8999), ri(1000, 5999)]][L - 1];
+      const r = a + b; return { text: `${a} + ${b} = ?`, ...numOpts(r), exp: `${a} + ${b} = ${r}.` };
+    },
+    kurang(L) {
+      let a, b;
+      if (L === 1) { a = ri(4, 12); b = ri(1, a - 1); } else if (L === 2) { a = ri(30, 99); b = ri(10, a - 5); } else if (L === 3) { a = ri(400, 999); b = ri(100, a - 50); } else { a = ri(4000, 9999); b = ri(1000, a - 500); }
+      const r = a - b; return { text: `${a} − ${b} = ?`, ...numOpts(r), exp: `${a} − ${b} = ${r}.` };
+    },
+    kali(L) {
+      const [a, b] = [[ri(1, 5), ri(1, 5)], [ri(2, 10), ri(2, 10)], [ri(11, 25), ri(3, 9)], [ri(12, 45), ri(11, 19)]][L - 1];
+      const r = a * b; return { text: `${a} × ${b} = ?`, ...numOpts(r), exp: `${a} × ${b} = ${r}.` };
+    },
+    bagi(L) {
+      const [b, q] = [[ri(2, 5), ri(1, 5)], [ri(2, 9), ri(2, 10)], [ri(3, 12), ri(10, 30)], [ri(11, 25), ri(12, 40)]][L - 1];
+      const a = b * q; return { text: `${a} ÷ ${b} = ?`, ...numOpts(q), exp: `${a} ÷ ${b} = ${q}, karena ${b} × ${q} = ${a}.` };
+    },
+    pecahan(L) {
+      if (L === 1) {
+        const k = ri(0, 1), nm = k ? 'Seperempat' : 'Setengah', d = k ? 4 : 2, N = d * ri(2, 9);
+        return { text: `${nm} dari ${N} = ?`, ...numOpts(N / d), exp: `${nm} berarti dibagi ${d}: ${N} ÷ ${d} = ${N / d}.` };
+      }
+      if (L === 2) {
+        const c = ri(4, 10), a = ri(1, c - 2), b = ri(1, c - a - 1 || 1), s = a + b;
+        const o = fracOpts(s, c, [`${s}/${2 * c}`, `${s + 1}/${c}`, `${Math.max(1, s - 1)}/${c}`, `${s}/${c + 1}`].map(x => { const [n, d] = x.split('/').map(Number); return frac(n, d); }));
+        return { text: `${a}/${c} + ${b}/${c} = ? (bentuk paling sederhana)`, ...o, exp: `Penyebut sama, jadi pembilang dijumlah: ${a}/${c} + ${b}/${c} = ${s}/${c} = ${frac(s, c)}.` };
+      }
+      if (L === 3) {
+        const d = rp([2, 3, 4, 5, 6, 8, 10]), n = ri(1, d - 1), M = d * ri(2, 9), r = n * M / d;
+        return { text: `${n}/${d} dari ${M} = ?`, ...numOpts(r), exp: `${M} ÷ ${d} = ${M / d}, lalu × ${n} = ${r}.` };
+      }
+      let b = rp([2, 3, 4, 5, 6]), d = rp([2, 3, 4, 5, 6]); while (d === b) d = rp([2, 3, 4, 5, 6]);
+      const a = ri(1, b - 1), c = ri(1, d - 1), L2 = lcm(b, d), num = a * (L2 / b) + c * (L2 / d);
+      const o = fracOpts(num, L2, [frac(a + c, b + d), frac(a + c, b * d), frac(num + 1, L2), frac(Math.max(1, num - 1), L2)]);
+      return { text: `${a}/${b} + ${c}/${d} = ? (bentuk paling sederhana)`, ...o, exp: `Samakan penyebut menjadi ${L2}: ${a * (L2 / b)}/${L2} + ${c * (L2 / d)}/${L2} = ${num}/${L2} = ${frac(num, L2)}.` };
+    },
+    persen(L) {
+      let p, N;
+      if (L === 1) { p = rp([10, 50]); N = p === 50 ? 2 * ri(2, 25) : 10 * ri(1, 10); }
+      else if (L === 2) { p = rp([10, 25, 50]); N = 20 * ri(1, 10); }
+      else if (L === 3) { p = rp([15, 20, 30, 75]); N = 20 * ri(2, 15); }
+      else { p = rp([35, 45, 65, 85, 90]); N = 20 * ri(5, 40); }
+      const r = N * p / 100; return { text: `${p}% dari ${N} = ?`, ...numOpts(r), exp: `${p}% = ${p}/100. ${N} × ${p} ÷ 100 = ${r}.` };
+    },
+    cerita(L) {
+      const n = rp(NAMES), it = rp(ITEMS);
+      if (L === 1) { const a = ri(2, 9), b = ri(1, 9); return { text: `${n} punya ${a} ${it}. Lalu diberi ${b} lagi. Berapa ${it} ${n} sekarang?`, ...numOpts(a + b), exp: `${a} + ${b} = ${a + b} ${it}.` }; }
+      if (L === 2) { const a = ri(3, 9), b = ri(3, 9); return { text: `Ada ${a} kotak. Tiap kotak berisi ${b} ${it}. Berapa jumlah ${it} semuanya?`, ...numOpts(a * b), exp: `${a} × ${b} = ${a * b} ${it}.` }; }
+      if (L === 3) { const a = ri(3, 9), p = ri(2, 9) * 500; return { text: `${n} membeli ${a} ${it}, harga satuan Rp ${p}. Berapa total yang harus dibayar?`, ...numOpts(a * p, fmtRp), exp: `${a} × ${p} = ${a * p}, jadi totalnya Rp ${a * p}.` }; }
+      const a = ri(2, 5), p = ri(2, 6) * 1000, m = p * a + ri(1, 10) * 1000;
+      return { text: `${n} punya uang Rp ${m}. Ia membeli ${a} buku @Rp ${p}. Berapa sisa uangnya?`, ...numOpts(m - p * a, fmtRp), exp: `Belanja: ${a} × ${p} = ${p * a}. Sisa: ${m} − ${p * a} = ${m - p * a}.` };
+    },
+    dasar(L) {
+      if (L === 1) { const s = ri(1, 10), d = ri(2, 5), seq = [0, 1, 2, 3].map(i => s + i * d); const r = s + 4 * d; return { text: `Lanjutkan pola: ${seq.join(', ')}, ... ?`, ...numOpts(r), exp: `Pola bertambah ${d} setiap kali, jadi ${seq[3]} + ${d} = ${r}.` }; }
+      if (L === 2) { const set = new Set(); while (set.size < 4) set.add(ri(10, 99)); const arr = [...set], mx = Math.max(...arr); return { text: `Bilangan manakah yang paling besar?`, all: shuffle(arr.map(String)), ans: String(mx), exp: `Yang terbesar dari ${arr.join(', ')} adalah ${mx}.` }; }
+      if (L === 3) { const [a, b] = rp([[2, 3], [4, 6], [3, 5], [6, 8], [4, 10], [5, 6], [8, 12], [9, 6]]); const r = lcm(a, b); return { text: `KPK dari ${a} dan ${b} = ?`, ...numOpts(r), exp: `KPK adalah kelipatan persekutuan terkecil. Kelipatan terkecil yang sama dari ${a} dan ${b} adalah ${r}.` }; }
+      const [a, b] = rp([[24, 36], [48, 60], [18, 45], [56, 84], [72, 96], [45, 75]]); const r = gcd(a, b);
+      return { text: `FPB dari ${a} dan ${b} = ?`, ...numOpts(r), exp: `FPB adalah faktor persekutuan terbesar. Bilangan terbesar yang membagi ${a} dan ${b} adalah ${r}.` };
+    },
+    lanjut(L) {
+      if (L === 1) { const a = ri(2, 12); return { text: `${a}² = ?`, ...numOpts(a * a), exp: `${a}² = ${a} × ${a} = ${a * a}.` }; }
+      if (L === 2) { const a = ri(3, 15); return { text: `√${a * a} = ?`, ...numOpts(a), exp: `Akar kuadrat ${a * a} adalah ${a}, karena ${a} × ${a} = ${a * a}.` }; }
+      if (L === 3) { const x = ri(2, 15), m = ri(2, 6), b = ri(1, 20), c = m * x + b; return { text: `${m}x + ${b} = ${c}. Berapa nilai x?`, ...numOpts(x), exp: `${m}x = ${c} − ${b} = ${c - b}, maka x = ${c - b} ÷ ${m} = ${x}.` }; }
+      const x = ri(2, 12), m = ri(4, 9), n = ri(1, m - 2), b = ri(1, (m - n) * x - 1), c = (m - n) * x - b;
+      return { text: `${m}x − ${b} = ${n}x + ${c}. Berapa nilai x?`, ...numOpts(x), exp: `Pindahkan: ${m}x − ${n}x = ${c} + ${b}, maka ${m - n}x = ${c + b}, jadi x = ${x}.` };
+    }
+  };
+
+  const FIXED = { 1: ['tambah', '5 + 5 = ?', 10, '5 + 5 = 10.'], 2: ['kurang', '10 − 3 = ?', 7, '10 − 3 = 7.'], 3: ['kali', '4 × 5 = ?', 20, '4 × 5 = 20 (4 dikali 5).'], 4: ['bagi', '40 ÷ 5 = ?', 8, '40 ÷ 5 = 8, karena 5 × 8 = 40.'] };
+  const bank = []; let id = 1;
+  for (let n = 1; n <= 100; n++) {
+    for (let L = 1; L <= 4; L++) {
+      let cat = CAT_KEYS[(n + 2 * L) % 9], g;
+      if (L === 2 && FIXED[n]) { const f = FIXED[n]; cat = f[0]; const o = numOpts(f[2]); g = { text: f[1], all: o.all, ans: o.ans, exp: f[3] }; }
+      else g = G[cat](L);
+      const opts = g.all.map(String); let ai = opts.indexOf(String(g.ans));
+      if (ai < 0) { opts[0] = String(g.ans); ai = 0; }
+      bank.push({ id: 'q' + (id++), cell: n, cat, diff: L, text: g.text, opts, ans: ai, exp: g.exp });
+    }
+  }
+  return bank;
+}
+
+function cleanQuestion(q, forceNewId) {
+  if (!q || typeof q !== 'object') return null;
+  const text = String(q.text == null ? '' : q.text).trim();
+  const opts = Array.isArray(q.opts) ? q.opts.map(o => String(o == null ? '' : o).trim()) : null;
+  const ans = parseInt(q.ans, 10);
+  if (!text || !opts || opts.length !== 4 || opts.some(o => !o) || new Set(opts).size !== 4 || !(ans >= 0 && ans <= 3)) return null;
+  let cell = parseInt(q.cell, 10); if (!(cell >= 0 && cell <= 100)) cell = 0;
+  let diff = parseInt(q.diff, 10); if (!(diff >= 1 && diff <= 4)) diff = 2;
+  const cat = CATS[q.cat] ? q.cat : 'dasar';
+  const id = (!forceNewId && q.id) ? String(q.id) : 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  return { id, cell, cat, diff, text: text.slice(0, 300), opts: opts.map(o => o.slice(0, 80)), ans, exp: String(q.exp || '').trim().slice(0, 500) };
+}
+
+let Q = (function () {
+  const saved = store.get('questions', null);
+  if (Array.isArray(saved) && saved.length) { const ok = saved.map(q => cleanQuestion(q)).filter(Boolean); if (ok.length) return ok; }
+  const b = buildDefaultBank(); store.set('questions', b); return b;
+})();
+const saveQ = () => store.set('questions', Q);
+
+let lastQid = null;
+function pickQuestion(cell, forceLevels) {
+  let levels = [1, 2, 3, 4];
+  if (forceLevels) levels = forceLevels;
+  else if (S.difficulty !== 'campuran') levels = [parseInt(S.difficulty, 10)];
+  const byLevel = arr => { const f = arr.filter(q => levels.includes(q.diff)); return f.length ? f : null; };
+  let pool = byLevel(Q.filter(q => q.cell === cell)) || byLevel(Q.filter(q => q.cell === 0)) || byLevel(Q) || Q.filter(q => q.cell === cell);
+  if (!pool || !pool.length) pool = Q;
+  if (!pool.length) return null;
+  const cand = pool.length > 1 ? pool.filter(q => q.id !== lastQid) : pool;
+  const q = pick(cand); lastQid = q.id; return q;
+}
+
+/* ---------- util tampilan: toast, modal, konfirmasi, confetti ---------- */
+function toast(msg, ms) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), ms || 2200);
+}
+function openModal(inner) {
+  const o = document.createElement('div'); o.className = 'overlay';
+  o.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + inner + '</div>';
+  $('#modal-root').appendChild(o); return o;
+}
+function closeModal(o) { if (o && o.parentNode) o.parentNode.removeChild(o); }
+function closeAllModals() { $('#modal-root').innerHTML = ''; }
+function confirmBox(msg, opt = {}) {
+  return new Promise(res => {
+    const o = openModal(`<h3>⚠️ Konfirmasi</h3><p style="line-height:1.5;margin:6px 0 12px">${esc(msg)}</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn ghost" data-r="0">${esc(opt.no || 'Batal')}</button><button class="btn ${opt.danger ? 'red' : 'green'}" data-r="1">${esc(opt.yes || 'Ya')}</button></div>`);
+    o.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) { closeModal(o); res(b.dataset.r === '1'); } });
+  });
+}
+const cv = $('#confetti'), cx = cv.getContext('2d'); let parts = [], raf = 0;
+function confetti(n = 120) {
+  cv.width = innerWidth; cv.height = innerHeight;
+  const cols = ['#ff4fa3', '#ffd23a', '#3ac0ff', '#58de6a', '#a56bff', '#ff8a1a', '#fff'];
+  for (let i = 0; i < n; i++) parts.push({ x: innerWidth / 2 + (Math.random() - .5) * innerWidth * .7, y: innerHeight * .4, vx: (Math.random() - .5) * 11, vy: -Math.random() * 13 - 3, g: .3, s: 6 + Math.random() * 7, c: pick(cols), r: Math.random() * 6, vr: (Math.random() - .5) * .4, life: 0 });
+  parts = parts.slice(-220);
+  if (!raf) raf = requestAnimationFrame(confLoop);
+}
+function confLoop() {
+  cx.clearRect(0, 0, cv.width, cv.height);
+  parts = parts.filter(p => p.y < cv.height + 20 && p.life < 240);
+  for (const p of parts) {
+    p.vy += p.g; p.x += p.vx; p.y += p.vy; p.vx *= .99; p.r += p.vr; p.life++;
+    cx.save(); cx.translate(p.x, p.y); cx.rotate(p.r); cx.fillStyle = p.c; cx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * .6); cx.restore();
+  }
+  if (parts.length) raf = requestAnimationFrame(confLoop); else { raf = 0; cx.clearRect(0, 0, cv.width, cv.height); }
+}
+
+/* ---------- papan: 100 kotak, ular, tangga ---------- */
+const LADDERS = { 1: 38, 4: 14, 9: 31, 21: 42, 28: 84, 36: 44, 51: 67, 71: 91, 80: 97 };
+const SNAKES = { 16: 6, 47: 26, 49: 11, 56: 53, 62: 19, 64: 60, 87: 24, 93: 73, 95: 75, 98: 78 };
+const SNAKE_COLORS = ['#2fbf4a', '#e8264f', '#8f45e8', '#ff8a1a', '#1aa3d8', '#e6b800', '#d6338c', '#16a085', '#7f8c1a', '#c0392b'];
+function cellRC(n) { const i = n - 1, row = Math.floor(i / 10), col = row % 2 === 0 ? i % 10 : 9 - (i % 10); return { row, col }; }
+function cellPct(n) { const { row, col } = cellRC(n); return { x: (col + .5) * 10, y: (9 - row + .5) * 10 }; }
+function cellVB(n) { const p = cellPct(n); return { x: p.x * 10, y: p.y * 10 }; }
+
+function buildBoard() {
+  const cells = $('#cells'); cells.innerHTML = '';
+  for (let r = 0; r < 10; r++) {
+    const row = 9 - r;
+    for (let c = 0; c < 10; c++) {
+      const n = row * 10 + (row % 2 === 0 ? c + 1 : 10 - c);
+      const d = document.createElement('div');
+      d.className = 'cell n' + (n % 6) + (n === 1 ? ' start' : '') + (n === 100 ? ' finish' : '');
+      d.textContent = n; d.dataset.n = n; cells.appendChild(d);
+    }
+  }
+  let svg = '';
+  // tangga
+  Object.keys(LADDERS).forEach(k => {
+    const a = cellVB(+k), b = cellVB(LADDERS[k]);
+    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, px = -uy, py = ux, w = 13;
+    const s = { x: a.x + ux * 18, y: a.y + uy * 18 }, e = { x: b.x - ux * 18, y: b.y - uy * 18 }, len = L - 36, rungs = Math.max(2, Math.floor(len / 44));
+    let g = `<g class="lad" id="lad-${k}">`;
+    [['#6b3f12', 11], ['#e3a553', 6]].forEach(([col, sw]) => {
+      g += `<line x1="${s.x + px * w}" y1="${s.y + py * w}" x2="${e.x + px * w}" y2="${e.y + py * w}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"/>`;
+      g += `<line x1="${s.x - px * w}" y1="${s.y - py * w}" x2="${e.x - px * w}" y2="${e.y - py * w}" stroke="${col}" stroke-width="${sw}" stroke-linecap="round"/>`;
+    });
+    for (let i = 1; i <= rungs; i++) {
+      const t = i / (rungs + 1), cx0 = s.x + (e.x - s.x) * t, cy0 = s.y + (e.y - s.y) * t;
+      g += `<line x1="${cx0 + px * w}" y1="${cy0 + py * w}" x2="${cx0 - px * w}" y2="${cy0 - py * w}" stroke="#6b3f12" stroke-width="8" stroke-linecap="round"/>`;
+      g += `<line x1="${cx0 + px * w}" y1="${cy0 + py * w}" x2="${cx0 - px * w}" y2="${cy0 - py * w}" stroke="#f3c07a" stroke-width="4" stroke-linecap="round"/>`;
+    }
+    svg += g + '</g>';
+  });
+  // ular
+  Object.keys(SNAKES).forEach((k, idx) => {
+    const H = cellVB(+k), T = cellVB(SNAKES[k]), col = SNAKE_COLORS[idx % SNAKE_COLORS.length];
+    const dx = T.x - H.x, dy = T.y - H.y, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L, px = -uy, py = ux;
+    const segs = Math.max(3, Math.round(L / 110)), amp = Math.min(48, L / 6.5);
+    let d = `M${H.x.toFixed(1)} ${H.y.toFixed(1)}`;
+    for (let i = 0; i < segs; i++) {
+      const t1 = (i + .5) / segs, t2 = (i + 1) / segs, sg = i % 2 ? 1 : -1;
+      d += ` Q${(H.x + dx * t1 + px * amp * sg).toFixed(1)} ${(H.y + dy * t1 + py * amp * sg).toFixed(1)} ${(H.x + dx * t2).toFixed(1)} ${(H.y + dy * t2).toFixed(1)}`;
+    }
+    const hx = H.x - ux * 4, hy = H.y - uy * 4;
+    svg += `<g class="snk" opacity=".94"><path id="snk-${k}" d="${d}" fill="none" stroke="#1d2b1d" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${d}" fill="none" stroke="${col}" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="${d}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="5" stroke-dasharray="1 22" stroke-linecap="round"/>
+      <circle cx="${hx}" cy="${hy}" r="18" fill="${col}" stroke="#1d2b1d" stroke-width="5"/>
+      <circle cx="${hx - ux * 6 + px * 10}" cy="${hy - uy * 6 + py * 10}" r="7" fill="#fff"/><circle cx="${hx - ux * 6 - px * 10}" cy="${hy - uy * 6 - py * 10}" r="7" fill="#fff"/>
+      <circle cx="${hx - ux * 8 + px * 10}" cy="${hy - uy * 8 + py * 10}" r="3.5" fill="#111"/><circle cx="${hx - ux * 8 - px * 10}" cy="${hy - uy * 8 - py * 10}" r="3.5" fill="#111"/>
+      <path d="M${hx - ux * 21} ${hy - uy * 21} L${hx - ux * 38} ${hy - uy * 38} M${hx - ux * 38} ${hy - uy * 38} l${-ux * 8 + px * 7} ${-uy * 8 + py * 7} M${hx - ux * 38} ${hy - uy * 38} l${-ux * 8 - px * 7} ${-uy * 8 - py * 7}" stroke="#e8264f" stroke-width="4" stroke-linecap="round" fill="none"/>
+      <circle cx="${T.x}" cy="${T.y}" r="7" fill="${col}" stroke="#1d2b1d" stroke-width="3"/></g>`;
+  });
+  $('#deco').innerHTML = svg;
+}
+
+/* ---------- dadu 3D ---------- */
+const FACE_ROT = { 1: [0, 0], 6: [0, 180], 2: [0, -90], 5: [0, 90], 3: [-90, 0], 4: [90, 0] };
+const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+const dRot = { x: -25, y: 30 };
+function buildDice() {
+  const cube = $('#dice'); cube.innerHTML = '';
+  for (let f = 1; f <= 6; f++) {
+    const face = document.createElement('div'); face.className = 'face f' + f;
+    for (let i = 1; i <= 9; i++) { const p = document.createElement('i'); if (PIPS[f].includes(i)) p.className = 'on'; face.appendChild(p); }
+    cube.appendChild(face);
+  }
+  setDiceTransform(dRot.x, dRot.y, 0, 0);
+}
+function setDiceTransform(a, b, fx, fy) { $('#dice').style.transform = `rotateX(${a}deg) rotateY(${b}deg) rotateX(${fx}deg) rotateY(${fy}deg)`; }
+async function rollDice() {
+  const v = rndInt(1, 6), sp = gSpeed();
+  sfx('dice');
+  dRot.x = Math.ceil(dRot.x / 360) * 360 + 360 * rndInt(2, 3);
+  dRot.y = Math.ceil(dRot.y / 360) * 360 + 360 * rndInt(2, 3);
+  setDiceTransform(dRot.x, dRot.y, FACE_ROT[v][0], FACE_ROT[v][1]);
+  await sleep(sp.dice + 120);
+  return v;
+}
+
+/* ---------- state permainan ---------- */
+let G = null, gid = 0;
+const gSpeed = () => (G && G.mode === 'cepat') ? SPEEDS.cepat : spd();
+const cur = () => G && G.players[G.cur];
+const stale = id => !G || G.id !== id;
+function setSpeedVars() { const sp = gSpeed(); const r = document.documentElement.style; r.setProperty('--stepms', sp.step + 'ms'); r.setProperty('--dicems', sp.dice + 'ms'); }
+
+const MODES = {
+  klasik: { name: 'Klasik', icon: '🎲', desc: 'Ular tangga seperti biasa. Pertanyaan mengikuti Pengaturan.' },
+  matematika: { name: 'Matematika', icon: '🧮', desc: 'Pertanyaan wajib di setiap kotak. Jawaban benar bernilai poin 2×.' },
+  cepat: { name: 'Cepat', icon: '⚡', desc: 'Waktu menjawab hanya 10 detik, animasi cepat, bonus poin jika menjawab cepat.' },
+  tantangan: { name: 'Tantangan', icon: '🔥', desc: 'Soal sedang & sulit. Benar: maju bonus 3 kotak. Salah: kehilangan giliran berikutnya.' },
+  komputer: { name: 'Melawan Komputer', icon: '🤖', desc: 'Kamu melawan komputer pintar. Soal mengikuti Pengaturan.' },
+  bebas: { name: 'Bebas', icon: '🕊️', desc: 'Tanpa pertanyaan sama sekali. Murni keberuntungan!' }
+};
+
+function buildPlayers() {
+  const cpuGame = S.mode === 'komputer' || S.count === 'cpu';
+  let list;
+  if (cpuGame) list = [Object.assign({}, S.players[0], { cpu: false }), { name: 'Komputer', avatar: '🤖', color: COLORS[1], cpu: true }];
+  else list = S.players.slice(0, parseInt(S.count, 10)).map(p => Object.assign({}, p, { cpu: false }));
+  return list.map((p, i) => ({ id: i, name: (p.name || '').trim().slice(0, 16) || ('Pemain ' + (i + 1)), avatar: p.avatar, color: p.color, cpu: !!p.cpu, pos: 1, score: 0, correct: 0, wrong: 0, skip: false, ladders: 0, snakes: 0 }));
+}
+
+function startGame() {
+  closeAllModals();
+  const players = buildPlayers();
+  let qMode = S.questions, levels = null, time = S.time;
+  if (S.questions !== 'mati') {
+    if (S.mode === 'bebas') qMode = 'mati';
+    else if (['matematika', 'cepat', 'tantangan'].includes(S.mode)) qMode = 'wajib';
+    if (S.mode === 'cepat') time = 10;
+    if (S.mode === 'tantangan') { levels = [3, 4]; time = S.time || 30; }
+  }
+  G = { id: ++gid, players, cur: 0, mode: S.mode, qMode, levels, time, busy: false, over: false, qOpen: false, turns: 0, log: [] };
+  setSpeedVars();
+  showScreen('game');
+  buildBoard(); buildDice(); renderPawns(); renderPlayers(); renderTurn(); setControls(); syncAudioButtons();
+  $('#infoLine').textContent = 'Ayo lempar dadunya!';
+  $('#miniLog').textContent = `Mode ${MODES[S.mode].name} · ${players.length} pemain · ${qMode === 'mati' ? 'tanpa pertanyaan' : 'pertanyaan ' + qMode}`;
+  if (S.questions === 'mati' && S.mode !== 'bebas') toast('Pertanyaan sedang dimatikan di Pengaturan');
+  else toast('Giliran pertama: ' + players[0].name);
+  if (S.music) startMusic();
+  sfx('turn');
+  if (cur().cpu) scheduleCpu();
+}
+
+function logLine(t) { if (!G) return; G.log.push(t); $('#miniLog').innerHTML = G.log.slice(-2).map(esc).join('<br>'); }
+
+/* ---------- pion ---------- */
+const pawnEl = p => $('#pawn-' + p.id);
+function renderPawns() {
+  const box = $('#pawns'); box.innerHTML = '';
+  G.players.forEach(p => {
+    const e = document.createElement('div'); e.className = 'pawn noanim'; e.id = 'pawn-' + p.id; e.style.background = p.color;
+    e.innerHTML = esc(p.avatar) + '<span class="nb">' + (p.id + 1) + '</span>';
+    box.appendChild(e);
+  });
+  layoutPawns();
+  requestAnimationFrame(() => requestAnimationFrame(() => $$('.pawn').forEach(e => e.classList.remove('noanim'))));
+}
+function layoutPawns() {
+  if (!G) return;
+  const groups = {}; G.players.forEach(p => { (groups[p.pos] = groups[p.pos] || []).push(p); });
+  const OFF = [[-2.4, -2.4], [2.4, -2.4], [-2.4, 2.4], [2.4, 2.4]];
+  G.players.forEach(p => {
+    const g = groups[p.pos], i = g.indexOf(p), c = cellPct(p.pos), o = g.length > 1 ? OFF[i % 4] : [0, 0], e = pawnEl(p);
+    e.style.left = (c.x + o[0]) + '%'; e.style.top = (c.y + o[1]) + '%';
+    e.classList.toggle('act', !G.over && p === cur());
+  });
+}
+function putPawn(p, cell) { const c = cellPct(cell), e = pawnEl(p); e.style.left = c.x + '%'; e.style.top = c.y + '%'; }
+function animateAlong(p, getPt, dur) {
+  const id = G && G.id;
+  return new Promise(res => {
+    const el = pawnEl(p); el.classList.add('noanim');
+    const t0 = performance.now();
+    (function f(t) {
+      const k = clamp((t - t0) / dur, 0, 1), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, pt = getPt(e);
+      el.style.left = pt.x + '%'; el.style.top = pt.y + '%';
+      if (k < 1 && !stale(id)) requestAnimationFrame(f); else { el.classList.remove('noanim'); res(); }
+    })(t0);
+  });
+}
+function spark(cell, emoji) {
+  const c = cellPct(cell), s = document.createElement('div'); s.className = 'spark'; s.textContent = emoji; s.style.left = c.x + '%'; s.style.top = c.y + '%';
+  $('#fx').appendChild(s); setTimeout(() => s.remove(), 950);
+}
+
+/* ---------- tampilan pemain / giliran ---------- */
+function playerWins(name) { return (ST.players[name] && ST.players[name].wins) || 0; }
+function renderPlayers() {
+  $('#players').innerHTML = G.players.map(p => `<div class="pcard${p === cur() && !G.over ? ' act' : ''}" id="pc-${p.id}" style="background:${esc(p.color)}">
+    <div class="pav">${esc(p.avatar)}</div><div class="pi"><b>${esc(p.name)}</b>Kotak <span class="pp">${p.pos}</span> · 🏆${playerWins(p.name)}</div><div class="sc" title="Skor">⭐${p.score}</div></div>`).join('');
+}
+function renderTurn() {
+  const p = cur(), t = $('#turnBanner');
+  t.style.background = p.color;
+  t.innerHTML = `<span class="tav">${esc(p.avatar)}</span><span>Giliran: <b>${esc(p.name)}</b>${p.cpu ? ' (komputer)' : ''}</span>`;
+  $$('.pcard').forEach((e, i) => e.classList.toggle('act', i === G.cur && !G.over));
+  layoutPawns();
+}
+function setControls() {
+  const b = $('#rollBtn'), p = G && cur();
+  const can = G && !G.busy && !G.over && !G.qOpen && p && !p.cpu;
+  b.disabled = !can;
+  b.textContent = (G && p && p.cpu && !G.over) ? '🤖 Komputer bermain...' : (G && G.qOpen ? '❓ Jawab dulu' : '🎲 LEMPAR DADU');
+}
+
+/* ---------- alur giliran ---------- */
+function scheduleCpu() { const id = G.id; setTimeout(() => { if (!stale(id) && cur().cpu && !G.busy && !G.over) doTurn(); }, 700); }
+
+async function doTurn() {
+  if (!G || G.busy || G.over || G.qOpen) return;
+  const id = G.id, p = cur();
+  G.busy = true; setControls(); G.turns++;
+  const roll = await rollDice(); if (stale(id)) return;
+  $('#infoLine').textContent = `${p.name} mendapat angka ${roll}`;
+  logLine(`🎲 ${p.name}: dadu ${roll}`);
+  // jalur langkah (dengan aturan pantul bila harus pas 100)
+  const target = p.pos + roll, path = [];
+  if (target <= 100) { for (let c = p.pos + 1; c <= target; c++) path.push(c); }
+  else if (S.rules.exact) { for (let c = p.pos + 1; c <= 100; c++) path.push(c); for (let c = 99; c >= 200 - target; c--) path.push(c); }
+  else { for (let c = p.pos + 1; c <= 100; c++) path.push(c); }
+  for (const c of path) { p.pos = c; putPawn(p, c); sfx('step'); await sleep(gSpeed().step); if (stale(id)) return; }
+  layoutPawns(); renderPlayers();
+  if (p.pos >= 100) { p.pos = 100; await endGame(p); return; }
+  if (path.length && target > 100 && S.rules.exact) toast('Harus pas 100! Pion memantul balik.');
+
+  // pertanyaan
+  let qr = { asked: false };
+  if (G.qMode !== 'mati') { qr = await askQuestion(p, p.pos); if (stale(id)) return; }
+
+  // ular / tangga
+  const cell = p.pos;
+  if (LADDERS[cell]) {
+    if (S.rules.ladderFail && qr.asked && !qr.correct) { toast('Jawaban salah, tangga gagal dinaiki!'); logLine(`❌ ${p.name} gagal naik tangga`); }
+    else await climb(p, cell, LADDERS[cell]);
+  } else if (SNAKES[cell]) {
+    if (S.rules.snakeSave && qr.asked && qr.correct) { toast('Jawaban benar! Kamu selamat dari ular 🛡️'); logLine(`🛡️ ${p.name} selamat dari ular`); spark(cell, '🛡️'); sfx('right'); }
+    else await slide(p, cell, SNAKES[cell]);
+  }
+  if (stale(id)) return;
+
+  // bonus / hukuman mode tantangan
+  if (G.mode === 'tantangan' && qr.asked) {
+    if (qr.correct && p.pos < 99) {
+      const to = Math.min(99, p.pos + 3);
+      toast('🔥 Bonus maju 3 kotak!');
+      for (let c = p.pos + 1; c <= to; c++) { p.pos = c; putPawn(p, c); sfx('step'); await sleep(gSpeed().step); if (stale(id)) return; }
+    } else if (!qr.correct && !qr.skipped) { p.skip = true; toast('Salah! Giliran berikutnya dilewati.'); }
+  }
+  layoutPawns(); renderPlayers();
+  await sleep(gSpeed().pause); if (stale(id)) return;
+
+  G.busy = false;
+  if (roll === 6 && S.rules.six && !p.skip) { toast(`🎉 Angka 6! ${p.name} main lagi`); sfx('turn'); renderTurn(); setControls(); if (p.cpu) scheduleCpu(); return; }
+  nextTurn();
+}
+
+function nextTurn() {
+  const n = G.players.length; let guard = 0;
+  do {
+    G.cur = (G.cur + 1) % n;
+    const p = cur();
+    if (p.skip) { p.skip = false; toast(`${p.name} kehilangan giliran`); logLine(`⏭️ ${p.name} dilewati`); G.cur = (G.cur + 1) % n; }
+    break;
+  } while (++guard < 4);
+  G.busy = false; renderPlayers(); renderTurn(); setControls(); sfx('turn');
+  if (n > 1) toast(`Giliran: ${cur().name}`, 1400);
+  if (cur().cpu) scheduleCpu();
+}
+
+async function climb(p, from, to) {
+  const id = G.id, a = cellPct(from), b = cellPct(to), el = pawnEl(p);
+  logLine(`🪜 ${p.name} naik tangga ${from} → ${to}`); p.ladders++; ST.ladders++; saveStats();
+  sfx('ladder'); const lad = $('#lad-' + from); if (lad) { lad.classList.add('glow'); setTimeout(() => lad.classList.remove('glow'), 1900); }
+  el.classList.add('climb'); spark(from, '⭐'); toast('🪜 Naik tangga! ' + from + ' → ' + to, 1800);
+  await animateAlong(p, e => ({ x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e }), 1100 * (gSpeed().step / 260 + .4));
+  if (stale(id)) return;
+  p.pos = to; el.classList.remove('climb'); spark(to, '✨'); layoutPawns(); renderPlayers();
+}
+async function slide(p, from, to) {
+  const id = G.id, path = $('#snk-' + from), el = pawnEl(p);
+  logLine(`🐍 ${p.name} dimakan ular ${from} → ${to}`); p.snakes++; ST.snakes++; saveStats();
+  sfx('snake'); el.classList.add('slide'); spark(from, '💥'); toast('🐍 Digigit ular! ' + from + ' → ' + to, 1800);
+  const len = path.getTotalLength();
+  await animateAlong(p, e => { const pt = path.getPointAtLength(e * len); return { x: pt.x / 10, y: pt.y / 10 }; }, 1200 * (gSpeed().step / 260 + .4));
+  if (stale(id)) return;
+  p.pos = to; el.classList.remove('slide'); layoutPawns(); renderPlayers();
+}
+
+/* ---------- pertanyaan ---------- */
+function bumpPlayerStat(name, key, v = 1) { const o = ST.players[name] = ST.players[name] || { games: 0, wins: 0, score: 0, correct: 0, wrong: 0 }; o[key] = (o[key] || 0) + v; }
+
+function askQuestion(p, cell) {
+  return new Promise(resolve => {
+    const id = G.id, q = pickQuestion(cell, G.levels);
+    if (!q) { resolve({ asked: false }); return; }
+    G.qOpen = true; setControls();
+    const optional = G.qMode === 'opsional';
+    const o = openModal(`<div class="row sp"><h3 style="margin:0">❓ Kotak ${cell}</h3><span><span class="chip d${q.diff}">${esc(DIFFS[q.diff])}</span><span class="chip">${esc(CATS[q.cat] || '')}</span></span></div>
+      <div class="row" style="margin-top:4px"><span class="pdot" style="background:${esc(p.color)}">${esc(p.avatar)}</span><b>${esc(p.name)}</b>${p.cpu ? ' <small>(komputer berpikir...)</small>' : ''}</div>
+      ${G.time > 0 ? `<div class="timer"><i id="qTimer"></i></div>` : ''}
+      <div class="qtext">${esc(q.text)}</div>
+      <div class="opts">${q.opts.map((t, i) => `<button class="opt" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(t)}</span></button>`).join('')}</div>
+      <div id="qRes"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:6px">${optional && !p.cpu ? '<button class="btn ghost" id="qSkip">⏭️ Lewati</button>' : ''}<button class="btn green" id="qNext" hidden>Lanjut ▶</button></div>`);
+    let done = false, tmr = null, t0 = Date.now();
+    const finish = res => { closeModal(o); if (G) G.qOpen = false; setControls(); resolve(res); };
+    const reveal = (chosen, timeout) => {
+      if (done) return; done = true; clearTimeout(tmr);
+      const ok = chosen === q.ans, buttons = $$('.opt', o);
+      buttons.forEach(b => { b.disabled = true; const i = +b.dataset.i; if (i === q.ans) b.classList.add('right'); else if (i === chosen) b.classList.add('wrong'); });
+      let pts = 0;
+      if (ok) {
+        pts = 10 + 5 * (q.diff - 1);
+        if (G.mode === 'matematika') pts *= 2;
+        if (G.mode === 'cepat' && G.time > 0 && (Date.now() - t0) < G.time * 500) pts += 5;
+        p.score += pts; p.correct++; ST.correct++; bumpPlayerStat(p.name, 'correct'); sfx('right'); spark(cell, '⭐'); confetti(24);
+      } else {
+        p.score = Math.max(0, p.score - 2); p.wrong++; ST.wrong++; bumpPlayerStat(p.name, 'wrong'); sfx('wrong');
+      }
+      saveStats(); checkAch(); renderPlayers();
+      $('#qRes', o).innerHTML = ok
+        ? `<div class="result ok">✅ Benar! +${pts} poin 🎉<br>${esc(q.exp || '')}</div>`
+        : `<div class="result no">${timeout ? '⏰ Waktu habis!' : '❌ Belum tepat.'} Jawaban benar: <b>${'ABCD'[q.ans]}. ${esc(q.opts[q.ans])}</b> (−2 poin)<br>${esc(q.exp || 'Coba lagi di soal berikutnya ya!')}</div>`;
+      const sk = $('#qSkip', o); if (sk) sk.hidden = true;
+      logLine(`${ok ? '✅' : '❌'} ${p.name} ${ok ? 'benar' : 'salah'} (kotak ${cell})`);
+      const res = { asked: true, correct: ok, skipped: false, timeout: !!timeout };
+      if (p.cpu) setTimeout(() => { if (!stale(id)) finish(res); else closeModal(o); }, 1300 + gSpeed().pause);
+      else { const nb = $('#qNext', o); nb.hidden = false; nb.onclick = () => finish(res); nb.focus(); }
+    };
+    o.addEventListener('click', e => {
+      const b = e.target.closest('.opt'); if (b && !p.cpu && !done) { sfx('click'); reveal(+b.dataset.i, false); }
+      if (e.target.closest('#qSkip') && !done) { done = true; clearTimeout(tmr); finish({ asked: true, correct: false, skipped: true }); }
+    });
+    if (G.time > 0) {
+      const bar = $('#qTimer', o);
+      requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `width ${G.time}s linear`; bar.style.width = '0%'; }));
+      tmr = setTimeout(() => { if (!p.cpu) reveal(-1, true); }, G.time * 1000);
+    }
+    if (p.cpu) {
+      const chance = [.95, .8, .62, .42][q.diff - 1], think = 800 + Math.random() * 700;
+      setTimeout(() => {
+        if (stale(id) || done) { if (stale(id)) closeModal(o); return; }
+        let ch = q.ans; if (Math.random() > chance) { const others = [0, 1, 2, 3].filter(i => i !== q.ans); ch = pick(others); }
+        reveal(ch, false);
+      }, think);
+    }
+  });
+}
+
+/* ---------- selesai permainan ---------- */
+async function endGame(winner) {
+  const id = G.id; G.over = true; G.busy = false;
+  winner.score += 150; // bonus garis finis (50) + menang (100)
+  sfx('win'); confetti(180); setTimeout(() => confetti(100), 700);
+  spark(100, '🏆'); renderPlayers(); renderTurn(); setControls();
+  const players = G.players;
+  ST.games++; ST.wins++; ST.finishes++;
+  if (winner.correct >= 5 && winner.wrong === 0) ST.perfect++;
+  players.forEach(p => {
+    bumpPlayerStat(p.name, 'games'); bumpPlayerStat(p.name, 'score', p.score); ST.totalScore += p.score;
+    if (p === winner) bumpPlayerStat(p.name, 'wins');
+  });
+  // hitung kemenangan hanya sekali per permainan (ST.wins dihitung untuk pemenang)
+  HIST.unshift({ t: Date.now(), mode: G.mode, winner: winner.name, turns: G.turns, players: players.map(p => ({ name: p.name, score: p.score, pos: p.pos, avatar: p.avatar })) });
+  HIST = HIST.slice(0, 100);
+  saveStats(); saveHist(); checkAch();
+  await sleep(1200); if (stale(id)) return;
+  const ranked = players.slice().sort((a, b) => (b === winner) - (a === winner) || b.pos - a.pos || b.score - a.score);
+  const o = openModal(`<div class="winbox"><div class="trophy">🏆</div><h3 style="font-size:1.5rem;margin:4px 0">${esc(winner.avatar)} ${esc(winner.name)} MENANG!</h3>
+    <p style="margin:2px 0 10px">Selamat! Mencapai kotak 100 dalam ${G.turns} lemparan 🎉</p>
+    ${ranked.map((p, i) => `<div class="rank" style="border-left:8px solid ${esc(p.color)}"><span class="no">${['🥇', '🥈', '🥉', '4️⃣'][i]}</span><span>${esc(p.avatar)} <b>${esc(p.name)}</b><br><small>Kotak ${p.pos} · ✅${p.correct} ❌${p.wrong}</small></span><span class="sc"><b>⭐${p.score}</b></span></div>`).join('')}
+    <div class="row" style="justify-content:center;margin-top:12px"><button class="btn green" data-w="again">🔁 Main Lagi</button><button class="btn blue" data-w="menu">🏠 Menu</button></div></div>`);
+  o.addEventListener('click', e => {
+    const b = e.target.closest('[data-w]'); if (!b) return;
+    closeModal(o);
+    if (b.dataset.w === 'again') startGame(); else { G = null; showScreen('menu'); }
+  });
+}
+
+/* ---------- pencapaian ---------- */
+const ACH = [
+  { id: 'first', icon: '🎮', name: 'Langkah Pertama', desc: 'Selesaikan 1 permainan', ok: s => s.games >= 1 },
+  { id: 'win1', icon: '🥉', name: 'Juara Pertama', desc: 'Menang 1 kali', ok: s => s.wins >= 1 },
+  { id: 'win5', icon: '🥈', name: 'Juara Sejati', desc: 'Menang 5 kali', ok: s => s.wins >= 5 },
+  { id: 'win10', icon: '🥇', name: 'Raja Ular Tangga', desc: 'Menang 10 kali', ok: s => s.wins >= 10 },
+  { id: 'c10', icon: '🧮', name: 'Pintar Berhitung', desc: '10 jawaban benar', ok: s => s.correct >= 10 },
+  { id: 'c50', icon: '🎓', name: 'Jago Matematika', desc: '50 jawaban benar', ok: s => s.correct >= 50 },
+  { id: 'c200', icon: '🧠', name: 'Profesor Kirana', desc: '200 jawaban benar', ok: s => s.correct >= 200 },
+  { id: 'perfect', icon: '💯', name: 'Sempurna!', desc: 'Menang dengan 5+ jawaban benar tanpa salah', ok: s => s.perfect >= 1 },
+  { id: 'lad10', icon: '🪜', name: 'Pendaki Tangga', desc: 'Naik tangga 10 kali', ok: s => s.ladders >= 10 },
+  { id: 'snk10', icon: '🐍', name: 'Sahabat Ular', desc: 'Digigit ular 10 kali', ok: s => s.snakes >= 10 },
+  { id: 'g10', icon: '🎲', name: 'Pemain Setia', desc: 'Main 10 permainan', ok: s => s.games >= 10 },
+  { id: 'sc500', icon: '⭐', name: 'Kolektor Bintang', desc: 'Kumpulkan 500 skor total', ok: s => s.totalScore >= 500 }
+];
+const MEDALS = [{ icon: '🥉', name: 'Medali Perunggu', need: 1 }, { icon: '🥈', name: 'Medali Perak', need: 5 }, { icon: '🥇', name: 'Medali Emas', need: 10 }, { icon: '👑', name: 'Mahkota Juara', need: 25 }];
+function checkAch() {
+  let changed = false;
+  ACH.forEach(a => { if (!ST.ach[a.id] && a.ok(ST)) { ST.ach[a.id] = Date.now(); changed = true; setTimeout(() => toast(`🏅 Achievement: ${a.name}!`, 2800), 600); } });
+  if (changed) saveStats();
+}
+
+/* ---------- navigasi ---------- */
+let curScreen = 'splash';
+const MENU = [
+  { t: 'MULAI BERMAIN', ic: '▶️', c: 'pink main', act: 'start' },
+  { t: 'Pilih Jumlah Pemain', ic: '👥', c: 'purple', go: 'players' },
+  { t: 'Pengaturan Pemain', ic: '🧑‍🎤', c: 'green', go: 'pset' },
+  { t: 'Pilih Mode Game', ic: '🎮', c: 'orange', go: 'mode' },
+  { t: 'Pilih Tema', ic: '🎨', c: 'blue', go: 'theme' },
+  { t: 'Pengelola Soal', ic: '📝', c: 'purple', go: 'editor' },
+  { t: 'Statistik', ic: '📊', c: 'green', go: 'stats' },
+  { t: 'Papan Peringkat', ic: '🏆', c: 'gold', go: 'board' },
+  { t: 'Pengaturan', ic: '⚙️', c: 'blue', go: 'settings' },
+  { t: 'Petunjuk Permainan', ic: '📖', c: 'orange', go: 'help' },
+  { t: 'Informasi Game', ic: 'ℹ️', c: 'pink', go: 'info' }
+];
+const RENDER = { menu: renderMenu, players: renderPlayersScreen, pset: renderPset, mode: renderModeScreen, theme: renderThemeScreen, editor: renderEditor, stats: renderStats, board: renderBoardScreen, settings: renderSettings, help: renderHelp, info: renderInfo };
+function showScreen(id, noPush) {
+  $$('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + id));
+  curScreen = id;
+  if (RENDER[id]) RENDER[id]();
+  window.scrollTo(0, 0);
+  if (!noPush) { try { history.pushState({ s: id }, ''); } catch (e) { } }
+}
+async function exitGame() {
+  if (!G) { showScreen('menu'); return; }
+  if (G.over) { G = null; closeAllModals(); showScreen('menu'); return; }
+  if (await confirmBox('Keluar dari permainan? Kemajuan permainan ini tidak disimpan.', { yes: 'Keluar', danger: true })) { G = null; closeAllModals(); showScreen('menu'); }
+}
+window.addEventListener('popstate', e => {
+  if (curScreen === 'game' && G && !G.over) { try { history.pushState({ s: 'game' }, ''); } catch (er) { } exitGame(); return; }
+  if (curScreen === 'game') { G = null; closeAllModals(); }
+  const s = (e.state && e.state.s) || 'menu';
+  showScreen(s === 'game' || s === 'splash' ? 'menu' : s, true);
+});
+
+/* ---------- menu utama ---------- */
+function countLabel() { return S.count === 'cpu' ? '1 pemain vs komputer' : S.count + ' pemain'; }
+function renderMenu() {
+  $('#menuGrid').innerHTML = MENU.map(m => `<button class="btn ${m.c}" ${m.go ? `data-go="${m.go}"` : `data-act="${m.act}"`}><span class="ic">${m.ic}</span><span>${esc(m.t)}</span></button>`).join('');
+  $('#menuSummary').innerHTML = `Mode: <b>${MODES[S.mode].icon} ${esc(MODES[S.mode].name)}</b><br>Pemain: <b>${esc(countLabel())}</b><br>Tema: <b>${themeById(S.theme).icon} ${esc(themeById(S.theme).name)}</b><br>Soal: <b>${Q.length}</b> · Pertanyaan: <b>${{ wajib: 'wajib', opsional: 'opsional', mati: 'mati' }[S.questions]}</b>`;
+}
+
+/* ---------- jumlah pemain ---------- */
+function renderPlayersScreen() {
+  const opts = [['cpu', '🤖', '1 Pemain', 'melawan komputer'], ['2', '👫', '2 Pemain', 'bermain bergantian'], ['3', '👨‍👩‍👧', '3 Pemain', 'seru bertiga'], ['4', '👨‍👩‍👧‍👦', '4 Pemain', 'maksimal 4 pemain']];
+  $('#b-players').innerHTML = `<div class="card"><h3>Berapa orang yang main?</h3><div class="grid2">${opts.map(o => `<div class="choice${S.count === o[0] ? ' sel' : ''}" data-act="set-count" data-v="${o[0]}"><span class="ic">${o[1]}</span>${o[2]}<small>${o[3]}</small></div>`).join('')}</div></div>
+    <div class="row"><button class="btn purple" data-go="pset" style="flex:1">🧑‍🎤 Atur Pemain</button><button class="btn pink" data-act="start" style="flex:1">▶ MULAI</button></div>`;
+}
+
+/* ---------- pengaturan pemain ---------- */
+function activeCount() { return S.count === 'cpu' ? 1 : parseInt(S.count, 10); }
+function renderPset() {
+  const n = activeCount();
+  let h = S.count === 'cpu' || S.mode === 'komputer' ? `<div class="card"><p>🤖 Lawanmu adalah <b>Komputer</b>. Atur pemain 1 di bawah ini.</p></div>` : '';
+  const show = (S.count === 'cpu' || S.mode === 'komputer') ? 1 : n;
+  for (let i = 0; i < show; i++) {
+    const p = S.players[i];
+    h += `<div class="card pset"><div class="hd"><span class="pdot" style="background:${esc(p.color)}">${esc(p.avatar)}</span>Pemain ${i + 1}</div>
+      <label class="f">Nama<input type="text" maxlength="16" value="${esc(p.name)}" data-pname="${i}" placeholder="Nama pemain ${i + 1}"></label>
+      <div>Avatar<div class="avs">${AVATARS.map(a => `<div class="av${a === p.avatar ? ' sel' : ''}" data-act="set-avatar" data-i="${i}" data-v="${a}">${a}</div>`).join('')}</div></div>
+      <div>Warna pion<div class="swatches">${COLORS.map(c => `<div class="swatch${c === p.color ? ' sel' : ''}" style="background:${c}" data-act="set-color" data-i="${i}" data-v="${c}"></div>`).join('')}</div></div>
+      <div class="row"><small>🏆 Menang: <b>${playerWins(p.name)}</b></small><small>⭐ Total skor: <b>${(ST.players[p.name] && ST.players[p.name].score) || 0}</b></small></div></div>`;
+  }
+  h += `<button class="btn pink big" data-act="start">▶ MULAI BERMAIN</button>`;
+  $('#b-pset').innerHTML = h;
+}
+
+/* ---------- mode ---------- */
+function renderModeScreen() {
+  $('#b-mode').innerHTML = `<div class="card"><h3>Pilih mode permainan</h3><div class="grid2">${Object.keys(MODES).map(k => { const m = MODES[k]; return `<div class="choice${S.mode === k ? ' sel' : ''}" data-act="set-mode" data-v="${k}"><span class="ic">${m.icon}</span>${esc(m.name)}<small>${esc(m.desc)}</small></div>`; }).join('')}</div></div>
+    <button class="btn pink big" data-act="start">▶ MULAI BERMAIN</button>`;
+}
+
+/* ---------- tema ---------- */
+function renderThemeScreen() {
+  $('#b-theme').innerHTML = `<div class="themegrid">${THEMES.map(t => `<div class="tcard${S.theme === t.id ? ' sel' : ''}" data-act="set-theme" data-v="${t.id}" style="background:${t.bg}"><b>${t.icon} ${esc(t.name)}</b><div class="mini">${t.cells.map(c => `<i style="background:${c}"></i>`).join('')}</div></div>`).join('')}</div>
+    <p class="card" style="margin:0">Tema bisa diganti kapan saja, juga saat bermain lewat tombol 🎨.</p>`;
+}
+
+/* ---------- pengaturan ---------- */
+function sw(key, on, kind) { return `<label class="sw"><input type="checkbox" ${on ? 'checked' : ''} data-${kind}="${key}"><i></i></label>`; }
+function sel(key, val, items) { return `<select data-set="${key}">${items.map(([v, l]) => `<option value="${v}"${String(val) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`; }
+function renderSettings() {
+  $('#b-settings').innerHTML = `<div class="card"><h3>🎓 Pertanyaan</h3>
+    <div class="setrow"><div class="t">Pertanyaan matematika<small>Jika dimatikan, jadi ular tangga biasa</small></div>${sel('questions', S.questions, [['wajib', 'Wajib dijawab'], ['opsional', 'Opsional'], ['mati', 'Dimatikan']])}</div>
+    <div class="setrow"><div class="t">Tingkat kesulitan</div>${sel('difficulty', S.difficulty, [['1', 'Sangat mudah'], ['2', 'Mudah'], ['3', 'Sedang'], ['4', 'Sulit'], ['campuran', 'Campuran']])}</div>
+    <div class="setrow"><div class="t">Batas waktu menjawab</div>${sel('time', S.time, [[0, 'Tanpa batas'], [10, '10 detik'], [20, '20 detik'], [30, '30 detik'], [60, '60 detik']])}</div></div>
+    <div class="card"><h3>🔊 Suara &amp; tampilan</h3>
+    <div class="setrow"><div class="t">Musik latar</div>${sw('music', S.music, 'tog')}</div>
+    <div class="setrow"><div class="t">Efek suara</div>${sw('sound', S.sound, 'tog')}</div>
+    <div class="setrow"><div class="t">Tema</div>${sel('theme', S.theme, THEMES.map(t => [t.id, t.icon + ' ' + t.name]))}</div>
+    <div class="setrow"><div class="t">Kecepatan animasi<small>Dadu &amp; pion</small></div>${sel('speed', S.speed, [['lambat', 'Lambat'], ['normal', 'Normal'], ['cepat', 'Cepat']])}</div></div>
+    <div class="card"><h3>📜 Aturan permainan</h3>
+    <div class="setrow"><div class="t">Angka 6 = giliran lagi</div>${sw('six', S.rules.six, 'rule')}</div>
+    <div class="setrow"><div class="t">Harus pas di kotak 100<small>Jika lebih, pion memantul balik</small></div>${sw('exact', S.rules.exact, 'rule')}</div>
+    <div class="setrow"><div class="t">Jawab benar = selamat dari ular</div>${sw('snakeSave', S.rules.snakeSave, 'rule')}</div>
+    <div class="setrow"><div class="t">Jawab salah = gagal naik tangga</div>${sw('ladderFail', S.rules.ladderFail, 'rule')}</div></div>
+    <div class="card"><h3>🧹 Data</h3><div class="grid2">
+    <button class="btn orange small" data-act="reset-settings">↩️ Reset Pengaturan</button>
+    <button class="btn orange small" data-act="clear-stats">🗑️ Hapus Statistik</button>
+    <button class="btn orange small" data-act="clear-hist">🗑️ Hapus Riwayat</button>
+    <button class="btn red small" data-act="clear-all">⚠️ Hapus Semua Data</button></div></div>`;
+}
+
+/* ---------- statistik ---------- */
+const acc = (c, w) => (c + w) ? Math.round(c / (c + w) * 100) + '%' : '-';
+const fmtDate = t => { try { return new Date(t).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+function renderStats() {
+  const names = Object.keys(ST.players);
+  $('#b-stats').innerHTML = `<div class="grid4" style="grid-template-columns:repeat(2,1fr)">
+    <div class="stat"><b>${ST.games}</b><span>Total permainan</span></div><div class="stat"><b>${ST.wins}</b><span>Total kemenangan</span></div>
+    <div class="stat"><b>${ST.correct}</b><span>Jawaban benar</span></div><div class="stat"><b>${ST.wrong}</b><span>Jawaban salah</span></div>
+    <div class="stat"><b>${acc(ST.correct, ST.wrong)}</b><span>Akurasi jawaban</span></div><div class="stat"><b>${ST.totalScore}</b><span>Total skor</span></div>
+    <div class="stat"><b>${ST.ladders}</b><span>Tangga dinaiki 🪜</span></div><div class="stat"><b>${ST.snakes}</b><span>Digigit ular 🐍</span></div></div>
+    <div class="card"><h3>👤 Statistik Pemain</h3>${names.length ? `<table class="lb"><tr><th></th><th>Nama</th><th>Main</th><th>Menang</th><th>Benar</th><th>Akurasi</th></tr>${names.map(n => { const o = ST.players[n]; return `<tr><td></td><td>${esc(n)}</td><td>${o.games || 0}</td><td>${o.wins || 0}</td><td>${o.correct || 0}</td><td>${acc(o.correct || 0, o.wrong || 0)}</td></tr>`; }).join('')}</table>` : '<p>Belum ada data. Ayo main dulu!</p>'}</div>
+    <div class="card"><h3>🏅 Koleksi Medali</h3>${MEDALS.map(m => `<div class="medal${ST.wins >= m.need ? '' : ' lock'}"><span class="mi">${m.icon}</span><span>${esc(m.name)}<small>${m.need} kemenangan${ST.wins >= m.need ? ' ✓' : ' (' + ST.wins + '/' + m.need + ')'}</small></span></div>`).join('')}</div>
+    <div class="card"><h3>🎖️ Achievement (${Object.keys(ST.ach).length}/${ACH.length})</h3>${ACH.map(a => `<div class="medal${ST.ach[a.id] ? '' : ' lock'}"><span class="mi">${a.icon}</span><span>${esc(a.name)}<small>${esc(a.desc)}</small></span></div>`).join('')}</div>
+    <div class="card"><h3>🕒 Riwayat Permainan</h3>${HIST.length ? HIST.slice(0, 15).map(h => `<div class="rank"><span class="no">🏆</span><span><b>${esc(h.winner)}</b> menang<br><small>${esc((MODES[h.mode] || {}).name || h.mode)} · ${h.turns} lemparan · ${esc(h.players.map(p => p.name + ' ⭐' + p.score).join(', '))}<br>${fmtDate(h.t)}</small></span></div>`).join('') : '<p>Belum ada riwayat permainan.</p>'}</div>`;
+}
+function renderBoardScreen() {
+  const list = Object.keys(ST.players).map(n => Object.assign({ name: n }, ST.players[n])).sort((a, b) => (b.wins || 0) - (a.wins || 0) || (b.score || 0) - (a.score || 0));
+  $('#b-board').innerHTML = `<div class="card"><h3>Peringkat Pemain</h3>${list.length ? `<table class="lb"><tr><th>#</th><th>Nama</th><th>🏆 Menang</th><th>⭐ Skor</th><th>Akurasi</th></tr>${list.map((o, i) => `<tr><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td>${esc(o.name)}</td><td>${o.wins || 0}</td><td>${o.score || 0}</td><td>${acc(o.correct || 0, o.wrong || 0)}</td></tr>`).join('')}</table>` : '<p>Belum ada peringkat. Mainkan satu permainan sampai selesai untuk masuk papan peringkat!</p>'}</div>
+    <button class="btn pink big" data-act="start">▶ MULAI BERMAIN</button>`;
+}
+
+/* ---------- petunjuk & informasi ---------- */
+function renderHelp() {
+  const H = [
+    ['🚀 Cara memulai permainan', '<ol><li>Di layar logo, tekan <b>MULAI</b>.</li><li>Di menu utama, tekan <b>MULAI BERMAIN</b>.</li><li>Atur jumlah pemain, mode, dan tema lebih dulu bila perlu.</li></ol>'],
+    ['👥 Cara memilih pemain', '<p>Buka <b>Pilih Jumlah Pemain</b>: pilih 1 pemain vs komputer, 2, 3, atau 4 pemain. Lalu buka <b>Pengaturan Pemain</b> untuk mengisi nama, memilih avatar, dan warna pion.</p>'],
+    ['🎲 Cara melempar dadu', '<p>Saat gilamu tiba, tekan tombol <b>LEMPAR DADU</b>. Dadu berputar dan angkanya (1–6) menentukan berapa kotak pionmu melangkah. Dapat angka 6 = lempar lagi (bisa dimatikan di Pengaturan).</p>'],
+    ['❓ Cara menjawab pertanyaan', '<p>Saat pionmu berhenti di sebuah kotak, muncul soal matematika dengan 4 pilihan. Pilih jawaban A–D. Benar = poin dan efek bintang, salah = penjelasan jawaban. Dadu tidak bisa dilempar selama soal belum selesai.</p>'],
+    ['🐍 Aturan ular', '<p>Jika pionmu berhenti di <b>kepala ular</b>, kamu meluncur turun ke ekornya. Ada aturan opsional: jawab benar agar selamat dari ular.</p>'],
+    ['🪜 Aturan tangga', '<p>Jika pionmu berhenti di <b>kaki tangga</b>, kamu naik ke ujung atas tangga. Ada aturan opsional: jawab salah = gagal naik tangga.</p>'],
+    ['🏆 Cara memenangkan permainan', '<p>Pemain pertama yang mencapai <b>kotak 100</b> menang. Jika aturan "harus pas di 100" aktif, angka dadu yang berlebih membuat pion memantul balik.</p>'],
+    ['🎨 Cara mengganti tema', '<p>Buka <b>Pilih Tema</b> di menu, atau tekan tombol 🎨 saat bermain. Tersedia 10 tema: Pelangi, Pink Cute, Galaxy, Hutan, Laut, Kartun, Candy, Dark Gaming, Klasik, Neon.</p>'],
+    ['📝 Cara mengedit soal', '<p>Buka <b>Pengelola Soal</b>. Tekan <b>Tambah</b> untuk soal baru, ✏️ untuk mengubah, 🗑️ untuk menghapus. Kamu bisa mengatur kategori, tingkat kesulitan, jawaban benar, pembahasan, dan nomor kotak 1–100. Tersedia juga cari soal, impor/ekspor JSON, dan reset soal bawaan. Semua tersimpan otomatis.</p>'],
+    ['🔕 Cara mematikan pertanyaan', '<p>Buka <b>Pengaturan</b> → Pertanyaan matematika → pilih <b>Dimatikan</b>. Atau pilih <b>Mode Bebas</b>. Pilih <b>Opsional</b> bila soal boleh dilewati.</p>'],
+    ['🎮 Penjelasan mode', Object.keys(MODES).map(k => `<p><b>${MODES[k].icon} ${esc(MODES[k].name)}</b>: ${esc(MODES[k].desc)}</p>`).join('')]
+  ];
+  $('#b-help').innerHTML = H.map((h, i) => `<details class="help"${i === 0 ? ' open' : ''}><summary>${h[0]}</summary>${h[1]}</details>`).join('');
+}
+function renderInfo() {
+  $('#b-info').innerHTML = `<div class="card" style="text-align:center"><img src="assets/logo.png" alt="Logo" style="width:min(70%,260px);border-radius:14%;box-shadow:0 8px 22px rgba(0,0,0,.25)">
+    <h3 style="font-size:1.3rem;margin-top:10px">KIRANA MAIN ULAR TANGGA</h3>
+    <p>Permainan ular tangga edukasi yang menggabungkan hiburan, keberuntungan, dan pembelajaran matematika.</p>
+    <p>Dibuat oleh:<br><b style="font-size:1.2rem;color:var(--a2)">KIRANA CANTIK</b></p>
+    <p>Kritik dan saran:<br>WhatsApp <b>085604987866</b></p>
+    <a class="btn green big" href="https://wa.me/6285604987866" target="_blank" rel="noopener" style="text-decoration:none">💬 HUBUNGI PEMBUAT</a></div>
+    <div class="card"><p>📦 Versi aplikasi: <b>${VERSION}</b></p><p>📶 Bisa dimainkan offline setelah berhasil dimuat.</p><p>💾 Semua data tersimpan di perangkatmu.</p><p>© 2026 KIRANA CANTIK. Hak cipta dilindungi.</p></div>`;
+}
+
+/* ---------- pengelola soal ---------- */
+const E = { q: '', cat: '', diff: '', cell: '', page: 0 };
+const PAGE = 12;
+function renderEditor() {
+  $('#b-editor').innerHTML = `<div class="card"><div class="row sp"><h3 style="margin:0">Bank soal: <span id="qCount">${Q.length}</span></h3><button class="btn green small" data-act="q-add">➕ Tambah</button></div>
+    <div class="formgrid" style="margin-top:8px"><input type="text" id="eq" placeholder="🔎 Cari soal..." value="${esc(E.q)}">
+    <div class="grid3"><select id="ecat"><option value="">Semua kategori</option>${CAT_KEYS.map(k => `<option value="${k}"${E.cat === k ? ' selected' : ''}>${CATS[k]}</option>`).join('')}</select>
+    <select id="ediff"><option value="">Semua level</option>${[1, 2, 3, 4].map(d => `<option value="${d}"${E.diff === String(d) ? ' selected' : ''}>${DIFFS[d]}</option>`).join('')}</select>
+    <input type="number" id="ecell" min="1" max="100" placeholder="Kotak" value="${esc(E.cell)}"></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn blue small" data-act="q-export">📤 Ekspor JSON</button><button class="btn purple small" data-act="q-import">📥 Impor JSON</button><button class="btn orange small" data-act="q-reset">♻️ Reset Soal Bawaan</button></div></div>
+    <div class="card"><div id="qlist"></div></div>`;
+  renderQList();
+}
+function filteredQ() {
+  const t = E.q.trim().toLowerCase(), cell = parseInt(E.cell, 10);
+  return Q.filter(q => (!E.cat || q.cat === E.cat) && (!E.diff || q.diff === +E.diff) && (!(cell > 0) || q.cell === cell) && (!t || (q.text + ' ' + q.opts.join(' ') + ' ' + q.exp).toLowerCase().includes(t)))
+    .sort((a, b) => (a.cell || 999) - (b.cell || 999) || a.diff - b.diff);
+}
+function renderQList() {
+  const box = $('#qlist'); if (!box) return;
+  const all = filteredQ(), pages = Math.max(1, Math.ceil(all.length / PAGE)); E.page = clamp(E.page, 0, pages - 1);
+  const items = all.slice(E.page * PAGE, E.page * PAGE + PAGE);
+  $('#qCount').textContent = Q.length;
+  box.innerHTML = (items.length ? items.map(q => `<div class="qitem"><div class="qt"><span class="chip cell">${q.cell ? 'Kotak ' + q.cell : 'Semua kotak'}</span><span class="chip d${q.diff}">${esc(DIFFS[q.diff])}</span><span class="chip">${esc(CATS[q.cat])}</span><br>${esc(q.text)}<small>✔ ${esc(q.opts[q.ans])} &nbsp;|&nbsp; ${q.opts.map((o, i) => 'ABCD'[i] + '. ' + esc(o)).join('  ')}</small></div>
+    <div style="display:flex;flex-direction:column;gap:6px"><button class="btn small blue" data-act="q-edit" data-id="${esc(q.id)}" aria-label="Edit">✏️</button><button class="btn small red" data-act="q-del" data-id="${esc(q.id)}" aria-label="Hapus">🗑️</button></div></div>`).join('') : '<p>Tidak ada soal yang cocok.</p>')
+    + `<div class="pager" style="margin-top:10px"><button class="btn small ghost" data-act="q-prev"${E.page === 0 ? ' disabled' : ''}>◀</button><span>Hal ${E.page + 1} / ${pages} (${all.length} soal)</span><button class="btn small ghost" data-act="q-next"${E.page >= pages - 1 ? ' disabled' : ''}>▶</button></div>`;
+}
+function openQForm(q) {
+  const isNew = !q; q = q || { cell: 0, cat: 'tambah', diff: 2, text: '', opts: ['', '', '', ''], ans: 0, exp: '' };
+  const o = openModal(`<h3>${isNew ? '➕ Tambah Soal' : '✏️ Edit Soal'}</h3><div class="formgrid">
+    <div class="grid3"><label class="f">Nomor kotak<input type="number" id="fCell" min="0" max="100" value="${q.cell}"><small>0 = semua kotak</small></label>
+    <label class="f">Kategori<select id="fCat">${CAT_KEYS.map(k => `<option value="${k}"${q.cat === k ? ' selected' : ''}>${CATS[k]}</option>`).join('')}</select></label>
+    <label class="f">Kesulitan<select id="fDiff">${[1, 2, 3, 4].map(d => `<option value="${d}"${q.diff === d ? ' selected' : ''}>${DIFFS[d]}</option>`).join('')}</select></label></div>
+    <label class="f">Pertanyaan<textarea id="fText" maxlength="300" placeholder="Contoh: 5 + 5 = ?">${esc(q.text)}</textarea></label>
+    <div>Pilihan jawaban (pilih bulatan untuk jawaban benar)${[0, 1, 2, 3].map(i => `<div class="opt-in" style="margin-top:6px"><input type="radio" name="fAns" value="${i}"${q.ans === i ? ' checked' : ''}><b>${'ABCD'[i]}</b><input type="text" class="fOpt" maxlength="80" value="${esc(q.opts[i])}" placeholder="Pilihan ${'ABCD'[i]}"></div>`).join('')}</div>
+    <label class="f">Pembahasan (opsional)<textarea id="fExp" maxlength="500" placeholder="Penjelasan jawaban...">${esc(q.exp)}</textarea></label>
+    <div class="err" id="fErr"></div>
+    <div class="row" style="justify-content:flex-end"><button class="btn ghost" data-f="cancel">Batal</button><button class="btn green" data-f="save">💾 Simpan</button></div></div>`);
+  o.addEventListener('click', e => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    if (b.dataset.f === 'cancel') { closeModal(o); return; }
+    const sel = $('input[name=fAns]:checked', o);
+    const nq = cleanQuestion({ id: isNew ? null : q.id, cell: $('#fCell', o).value, cat: $('#fCat', o).value, diff: $('#fDiff', o).value, text: $('#fText', o).value, opts: $$('.fOpt', o).map(i => i.value), ans: sel ? sel.value : 0, exp: $('#fExp', o).value }, isNew);
+    if (!nq) { $('#fErr', o).textContent = 'Isi pertanyaan & keempat pilihan (harus berbeda), dan pilih jawaban benar.'; return; }
+    if (isNew) Q.push(nq); else { const i = Q.findIndex(x => x.id === q.id); if (i >= 0) Q[i] = nq; else Q.push(nq); }
+    saveQ(); closeModal(o); toast('Soal tersimpan ✅'); renderQList();
+  });
+}
+function download(name, text) {
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); return true; } catch (e) { return false; }
+}
+function exportQ() {
+  const json = JSON.stringify({ app: 'KIRANA MAIN ULAR TANGGA', version: VERSION, exported: new Date().toISOString(), questions: Q }, null, 2);
+  const o = openModal(`<h3>📤 Ekspor Soal (${Q.length})</h3><p>Salin teks ini atau unduh sebagai file JSON.</p><textarea id="expTxt" readonly style="min-height:160px;font-size:.75rem">${esc(json)}</textarea>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn ghost" data-x="close">Tutup</button><button class="btn blue" data-x="copy">📋 Salin</button><button class="btn green" data-x="dl">⬇️ Unduh</button></div>`);
+  o.addEventListener('click', async e => {
+    const b = e.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'close') closeModal(o);
+    if (b.dataset.x === 'dl') { const d = new Date(); toast(download(`kirana-soal-${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.json`, json) ? 'File diunduh ✅' : 'Gagal mengunduh, gunakan Salin'); }
+    if (b.dataset.x === 'copy') { const t = $('#expTxt', o); t.select(); let ok = false; try { await navigator.clipboard.writeText(json); ok = true; } catch (er) { try { ok = document.execCommand('copy'); } catch (e2) { } } toast(ok ? 'Tersalin ✅' : 'Tekan lama teks lalu pilih Salin'); }
+  });
+}
+function importQ() {
+  const o = openModal(`<h3>📥 Impor Soal</h3><p>Pilih file JSON atau tempel isinya.</p><input type="file" id="impFile" accept=".json,application/json,text/plain"><textarea id="impTxt" placeholder='{"questions":[...]}' style="margin-top:8px;min-height:120px;font-size:.75rem"></textarea>
+    <div class="pillrow" style="margin-top:8px"><label class="pill sel" id="impA"><input type="radio" name="impMode" value="merge" checked style="display:none">Gabungkan</label><label class="pill" id="impB"><input type="radio" name="impMode" value="replace" style="display:none">Ganti semua</label></div>
+    <div class="err" id="impErr"></div><div class="row" style="justify-content:flex-end"><button class="btn ghost" data-i="cancel">Batal</button><button class="btn green" data-i="go">Impor</button></div>`);
+  $('#impFile', o).onchange = ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { $('#impTxt', o).value = String(r.result || ''); }; r.readAsText(f); };
+  o.addEventListener('click', async e => {
+    const lab = e.target.closest('#impA,#impB'); if (lab) { $$('.pill', o).forEach(p => p.classList.remove('sel')); lab.classList.add('sel'); $('input', lab).checked = true; }
+    const b = e.target.closest('[data-i]'); if (!b) return;
+    if (b.dataset.i === 'cancel') { closeModal(o); return; }
+    const err = $('#impErr', o); let data;
+    try { data = JSON.parse($('#impTxt', o).value); } catch (er) { err.textContent = 'Format JSON tidak valid.'; return; }
+    const arr = Array.isArray(data) ? data : (data && Array.isArray(data.questions) ? data.questions : null);
+    if (!arr) { err.textContent = 'Tidak ditemukan daftar soal ("questions").'; return; }
+    const replace = $('input[name=impMode]:checked', o).value === 'replace';
+    const good = arr.map(q => cleanQuestion(q, !replace)).filter(Boolean), bad = arr.length - good.length;
+    if (!good.length) { err.textContent = 'Tidak ada soal valid. Setiap soal butuh text, opts (4 pilihan berbeda), dan ans (0-3).'; return; }
+    if (replace && !(await confirmBox(`Ganti semua ${Q.length} soal dengan ${good.length} soal dari file?`, { yes: 'Ganti', danger: true }))) return;
+    if (replace) { const seen = new Set(); Q = good.filter(q => !seen.has(q.id) && seen.add(q.id)); } else Q = Q.concat(good);
+    saveQ(); closeModal(o); renderQList(); toast(`Impor berhasil: ${good.length} soal${bad ? `, ${bad} dilewati` : ''}`, 3000);
+  });
+}
+
+/* ---------- aksi (delegasi klik) ---------- */
+const ACTIONS = {
+  'splash-start'() { showScreen('menu'); if (S.music) startMusic(); },
+  start() { startGame(); },
+  'set-count'(el) { S.count = el.dataset.v; saveSettings(); renderPlayersScreen(); },
+  'set-avatar'(el) { S.players[+el.dataset.i].avatar = el.dataset.v; saveSettings(); renderPset(); },
+  'set-color'(el) {
+    const i = +el.dataset.i, c = el.dataset.v, other = S.players.findIndex((p, j) => j !== i && p.color === c);
+    if (other >= 0) S.players[other].color = S.players[i].color; // tukar warna agar pion selalu berbeda
+    S.players[i].color = c; saveSettings(); renderPset();
+  },
+  'set-mode'(el) { S.mode = el.dataset.v; saveSettings(); renderModeScreen(); toast(MODES[S.mode].icon + ' Mode ' + MODES[S.mode].name); },
+  'set-theme'(el) { S.theme = el.dataset.v; saveSettings(); applyTheme(S.theme); renderThemeScreen(); },
+  'q-add'() { openQForm(null); },
+  'q-edit'(el) { const q = Q.find(x => x.id === el.dataset.id); if (q) openQForm(q); },
+  async 'q-del'(el) { const q = Q.find(x => x.id === el.dataset.id); if (q && await confirmBox(`Hapus soal ini?\n"${q.text}"`, { yes: 'Hapus', danger: true })) { Q = Q.filter(x => x !== q); saveQ(); renderQList(); toast('Soal dihapus'); } },
+  'q-prev'() { E.page--; renderQList(); },
+  'q-next'() { E.page++; renderQList(); },
+  'q-export'() { exportQ(); },
+  'q-import'() { importQ(); },
+  async 'q-reset'() { if (await confirmBox('Kembalikan semua soal ke soal bawaan? Soal buatanmu akan hilang.', { yes: 'Reset', danger: true })) { Q = buildDefaultBank(); saveQ(); E.page = 0; renderQList(); toast('Soal bawaan dikembalikan ♻️'); } },
+  async 'reset-settings'() { if (await confirmBox('Kembalikan semua pengaturan ke awal? (Nama pemain ikut direset)', { yes: 'Reset', danger: true })) { S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)); saveSettings(); applyTheme(S.theme); S.music ? startMusic() : stopMusic(); renderSettings(); toast('Pengaturan direset'); } },
+  async 'clear-stats'() { if (await confirmBox('Hapus semua statistik, papan peringkat, dan achievement?', { yes: 'Hapus', danger: true })) { ST = DEFAULT_STATS(); saveStats(); toast('Statistik dihapus'); } },
+  async 'clear-hist'() { if (await confirmBox('Hapus semua riwayat permainan?', { yes: 'Hapus', danger: true })) { HIST = []; saveHist(); toast('Riwayat dihapus'); } },
+  async 'clear-all'() {
+    if (await confirmBox('Hapus SEMUA data (pengaturan, soal, statistik, riwayat)? Tindakan ini tidak bisa dibatalkan.', { yes: 'Hapus Semua', danger: true })) {
+      ['settings', 'questions', 'stats', 'history'].forEach(k => store.del(k));
+      S = loadSettings(); ST = DEFAULT_STATS(); HIST = []; Q = buildDefaultBank(); saveQ(); applyTheme(S.theme); renderSettings(); toast('Semua data dihapus');
+    }
+  }
+};
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]');
+  if (go) { sfx('click'); showScreen(go.dataset.go); return; }
+  const a = e.target.closest('[data-act]');
+  if (a && ACTIONS[a.dataset.act]) { if (a.dataset.act !== 'splash-start') sfx('click'); ACTIONS[a.dataset.act](a, e); }
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset && t.dataset.pname !== undefined) { S.players[+t.dataset.pname].name = t.value.slice(0, 16); saveSettings(); }
+  else if (t.id === 'eq') { E.q = t.value; E.page = 0; renderQList(); }
+  else if (t.id === 'ecell') { E.cell = t.value; E.page = 0; renderQList(); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'ecat') { E.cat = t.value; E.page = 0; renderQList(); return; }
+  if (t.id === 'ediff') { E.diff = t.value; E.page = 0; renderQList(); return; }
+  if (t.dataset.set) {
+    const k = t.dataset.set, v = t.value;
+    S[k] = (k === 'time') ? parseInt(v, 10) : v; saveSettings();
+    if (k === 'theme') applyTheme(v);
+    if (k === 'speed') setSpeedVars();
+    toast('Tersimpan ✅', 900);
+  } else if (t.dataset.tog) {
+    S[t.dataset.tog] = t.checked; saveSettings();
+    if (t.dataset.tog === 'music') { t.checked ? startMusic() : stopMusic(); }
+    syncAudioButtons(); toast('Tersimpan ✅', 900);
+  } else if (t.dataset.rule) { S.rules[t.dataset.rule] = t.checked; saveSettings(); toast('Tersimpan ✅', 900); }
+});
+
+/* ---------- kontrol di layar game ---------- */
+$('#rollBtn').addEventListener('click', () => { if (G && G.qOpen) { toast('Jawab pertanyaan dulu ya!'); return; } doTurn(); });
+$('#gMenu').addEventListener('click', exitGame);
+$('#gSound').addEventListener('click', () => { S.sound = !S.sound; saveSettings(); syncAudioButtons(); sfx('click'); });
+$('#gMusic').addEventListener('click', () => { S.music = !S.music; saveSettings(); S.music ? startMusic() : stopMusic(); syncAudioButtons(); });
+$('#gTheme').addEventListener('click', () => { const i = THEMES.findIndex(t => t.id === S.theme); S.theme = THEMES[(i + 1) % THEMES.length].id; saveSettings(); applyTheme(S.theme); toast(themeById(S.theme).icon + ' Tema ' + themeById(S.theme).name, 1200); });
+document.addEventListener('keydown', e => {
+  if ((e.key === ' ' || e.key === 'Enter') && curScreen === 'game' && !$('#modal-root').firstChild) { const b = $('#rollBtn'); if (!b.disabled && document.activeElement === document.body) { e.preventDefault(); b.click(); } }
+});
+
+/* ---------- mulai ---------- */
+function init() {
+  applyTheme(S.theme); setSpeedVars(); buildBoard(); buildDice(); syncAudioButtons();
+  try { history.replaceState({ s: 'splash' }, ''); } catch (e) { }
+  showScreen('splash', true);
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('service-worker.js').catch(() => { });
+}
+window.__KUT = { get G() { return G; }, get S() { return S; }, get Q() { return Q; }, get ST() { return ST; }, SNAKES, LADDERS, SPEEDS };
+init();
+})();

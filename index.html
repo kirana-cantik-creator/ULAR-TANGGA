@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#ff4fa3">
+<meta name="description" content="KIRANA MAIN ULAR TANGGA - permainan ular tangga edukasi dengan pertanyaan matematika. Dibuat oleh KIRANA CANTIK.">
+<title>KIRANA MAIN ULAR TANGGA</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bgdeco" aria-hidden="true"></div>
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<main id="app">
+
+  <!-- LAYAR PEMBUKA (LOGO) -->
+  <section class="screen" id="s-splash">
+    <div class="splash">
+      <img class="splash-logo" src="assets/logo.png" alt="Logo KIRANA MAIN ULAR TANGGA">
+      <button class="btn big pulse" id="btnSplashStart" data-act="splash-start">▶ MULAI</button>
+      <p class="credit">Dibuat oleh <b>KIRANA CANTIK</b></p>
+    </div>
+  </section>
+
+  <!-- MENU UTAMA -->
+  <section class="screen" id="s-menu">
+    <div class="menu-top">
+      <img class="menu-logo" src="assets/logo.png" alt="Logo KIRANA MAIN ULAR TANGGA">
+      <div class="menu-sum" id="menuSummary"></div>
+    </div>
+    <div class="menu-grid" id="menuGrid"></div>
+    <div class="credit-bar">
+      <span>Dibuat oleh : <b>KIRANA CANTIK</b></span>
+      <a href="https://wa.me/6285604987866" target="_blank" rel="noopener">💬 Kritik &amp; Saran: 085604987866</a>
+    </div>
+  </section>
+
+  <!-- LAYAR-LAYAR BIASA (isi dibuat oleh script.js) -->
+  <section class="screen" id="s-players"><header class="bar"><button class="back" data-go="menu" aria-label="Kembali">⬅</button><h2>👥 Jumlah Pemain</h2></header><div class="body" id="b-players"></div></section>
+  <section class="screen" id="s-pset"><header class="bar"><button class="back" data-go="menu" aria-label="Kembali">⬅</button><h2>🧑‍🎤 Pengaturan Pemain</h2></header><div class="body" id="b-pset"></div></section>
+  <section class="screen" id="s-mode"><header class="bar"><button class="back" data-go="menu" aria-label="Kembali">⬅</button><h2>🎮 Mode Game</h2></header><div class="body" id="b-mode"></div></section>
+  <section class="screen" id="s-theme"><header class="bar"><button class="back" data-go="menu" aria-label="Kembali">⬅</button><h2>🎨 Pilih Tema</h2></header><div class="body" id="b-theme"></div></section>
+  <section class="screen" id="s-editor"><header class="bar"><button class="back" data-go="menu" aria-label="Kembali">⬅</button><h2>📝 Pengelola Soal</h2></header><div class="body" id="b-editor"></div></section>
+  <section class="screen" id="s-stats"><header class="bar"><button class="back" data-go="menu" aria-label="Kembali">⬅</button><h2>📊 Statistik</h2></header><div class="body" id="b-stats"></div></section>
+  <section class="screen" id="s-board"><header class="bar"><button class="back" data-go="menu" aria-label="Kembali">⬅</button><h2>🏆 Papan Peringkat</h2></header><div class="body" id="b-board"></div></section>
+  <section class="screen" id="s-settings"><header class="bar"><button class="back" data-go="menu" aria-label="Kembali">⬅</button><h2>⚙️ Pengaturan</h2></header><div class="body" id="b-settings"></div></section>
+  <section class="screen" id="s-help"><header class="bar"><button class="back" data-go="menu" aria-label="Kembali">⬅</button><h2>📖 Petunjuk Permainan</h2></header><div class="body" id="b-help"></div></section>
+  <section class="screen" id="s-info"><header class="bar"><button class="back" data-go="menu" aria-label="Kembali">⬅</button><h2>ℹ️ Informasi Game</h2></header><div class="body" id="b-info"></div></section>
+
+  <!-- LAYAR PERMAINAN -->
+  <section class="screen" id="s-game">
+    <header class="gbar">
+      <button class="ibtn" id="gMenu" aria-label="Menu">🏠<small>Menu</small></button>
+      <div class="gtitle"><span>KIRANA</span><b>MAIN ULAR TANGGA</b></div>
+      <button class="ibtn" id="gSound" aria-label="Suara">🔊<small>Suara</small></button>
+      <button class="ibtn" id="gMusic" aria-label="Musik">🎵<small>Musik</small></button>
+      <button class="ibtn" id="gTheme" aria-label="Ganti tema">🎨<small>Tema</small></button>
+    </header>
+    <div class="gwrap">
+      <div class="boardcol">
+        <div id="board">
+          <div id="cells"></div>
+          <svg id="deco" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+          <div id="pawns"></div>
+          <div id="fx"></div>
+        </div>
+      </div>
+      <aside class="sidecol">
+        <div id="turnBanner" class="turn"></div>
+        <div class="dicebox">
+          <div class="scene"><div class="cube" id="dice"></div></div>
+          <div class="dicectl">
+            <button class="btn big pink" id="rollBtn">🎲 LEMPAR DADU</button>
+            <div id="infoLine" class="infoline"></div>
+          </div>
+        </div>
+        <div id="players" class="players"></div>
+        <div id="miniLog" class="minilog"></div>
+      </aside>
+    </div>
+  </section>
+
+</main>
+
+<div id="modal-root"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<noscript><p style="padding:20px;font:700 18px sans-serif">Aktifkan JavaScript untuk memainkan KIRANA MAIN ULAR TANGGA.</p></noscript>
+<script src="script.js"></script>
+</body>
+</html>

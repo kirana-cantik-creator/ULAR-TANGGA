@@ -1,0 +1,16 @@
+{
+  "name": "KIRANA MAIN ULAR TANGGA",
+  "short_name": "Kirana Ular Tangga",
+  "description": "Permainan ular tangga edukasi dengan pertanyaan matematika. Dibuat oleh KIRANA CANTIK.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffd6ec",
+  "theme_color": "#d6338c",
+  "lang": "id",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
