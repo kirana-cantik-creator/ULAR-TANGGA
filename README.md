@@ -7,6 +7,14 @@ Permainan ular tangga edukasi yang menggabungkan hiburan, keberuntungan, dan pem
 - **Kritik & saran:** WhatsApp 085604987866 (https://wa.me/6285604987866)
 - **Versi:** 1.1.0 · © 2026 KIRANA CANTIK
 
+## Versi 1.2.0 — yang baru
+
+- **Lanjutkan Permainan**: game otomatis tersimpan; tombol LANJUTKAN muncul di menu utama.
+- **Maskot Kirana** bereaksi saat jawaban benar, salah, dan menang.
+- **Papan Buatan Sendiri**: menu Pilih Model Papan → Buat Papan Sendiri (ketuk 2 kotak untuk tangga/ular, maks. 12 papan).
+- **Build APK** lewat GitHub Actions: simpan `build-apk.yml` di `.github/workflows/`, lalu Actions → Build APK → Run workflow. Hasil: `app-debug.apk` di Artifacts (APK debug; HP perlu izin "sumber tak dikenal").
+
+
 ## Isi proyek
 
 ```

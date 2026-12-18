@@ -2,7 +2,7 @@
 'use strict';
 /* ===== KIRANA MAIN ULAR TANGGA - dibuat oleh KIRANA CANTIK ===== */
 /* ---------- util ---------- */
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const GAME_URL = 'https://kirana-cantik-creator.github.io/ULAR-TANGGA/';
 const SHARE_TEXT = '🎲🐍 Ayo main KIRANA MAIN ULAR TANGGA! Ular tangga seru sambil belajar matematika, gratis dan bisa dimainkan offline.\n👉 ' + GAME_URL + '\nDibuat oleh KIRANA CANTIK';
 const waLink = t => 'https://wa.me/?text=' + encodeURIComponent(t || SHARE_TEXT);
@@ -333,6 +333,9 @@ function confirmBox(msg, opt = {}) {
     o.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) { closeModal(o); res(b.dataset.r === '1'); } });
   });
 }
+const MASCOT_OK = ['Hebat! Kirana bangga!', 'Pintar sekali!', 'Mantap, jawabanmu benar!', 'Keren! Lanjutkan ya!'];
+const MASCOT_NO = ['Tidak apa-apa, ayo semangat!', 'Belajar dari sini, pasti bisa!', 'Jangan menyerah ya!', 'Soal berikutnya pasti benar!'];
+const mascot = size => `<img class="mascot hop${size ? ' ' + size : ''}" src="assets/maskot.png" alt="Maskot Kirana">`;
 const cv = $('#confetti'), cx = cv.getContext('2d'); let parts = [], raf = 0;
 function confetti(n = 120) {
   cv.width = innerWidth; cv.height = innerHeight;
@@ -353,7 +356,7 @@ function confLoop() {
 
 /* ---------- papan: 100 kotak, ular, tangga ---------- */
 let LADDERS = {}, SNAKES = {};
-const BOARDS = [
+const BUILTIN_BOARDS = [
   { id: 'klasik', name: 'Klasik', icon: '🎲', desc: 'Papan tradisional, seimbang antara tangga dan ular.', L: { 1: 38, 4: 14, 9: 31, 21: 42, 28: 84, 36: 44, 51: 67, 71: 91, 80: 97 }, S: { 16: 6, 47: 26, 49: 11, 56: 53, 62: 19, 64: 60, 87: 24, 93: 73, 95: 75, 98: 78 } },
   { id: 'mudah', name: 'Tangga Banyak', icon: '🪜', desc: 'Banyak tangga, ular sedikit. Cocok untuk anak kecil.', L: { 3: 22, 8: 30, 12: 33, 20: 41, 27: 48, 35: 57, 42: 63, 50: 72, 58: 79, 66: 87, 74: 92, 83: 98 }, S: { 31: 10, 55: 34, 68: 47, 89: 70, 96: 76 } },
   { id: 'pemula', name: 'Pemula', icon: '🐣', desc: 'Tangga panjang, hanya 3 ular pendek. Paling ramah.', L: { 4: 25, 9: 31, 17: 39, 28: 52, 36: 58, 46: 70, 61: 83, 75: 95 }, S: { 49: 33, 79: 60, 97: 77 } },
@@ -363,6 +366,12 @@ const BOARDS = [
   { id: 'santai', name: 'Tanpa Ular', icon: '🌈', desc: 'Santai! Hanya ada tangga, tidak ada ular sama sekali.', L: { 3: 24, 7: 29, 12: 35, 19: 41, 26: 49, 33: 58, 45: 68, 52: 77, 63: 86, 71: 93 }, S: {} },
   { id: 'acak', name: 'Acak', icon: '🎰', desc: 'Papan baru yang berbeda setiap kali bermain.', L: {}, S: {} }
 ];
+let BOARDS = BUILTIN_BOARDS;
+function refreshBoards() {
+  let c = [];
+  try { c = (store.get('boards', []) || []).filter(b => b && typeof b.id === 'string' && typeof b.name === 'string' && b.L && b.S && validBoard(b.L, b.S)).map(b => ({ id: b.id, name: b.name.slice(0, 16), icon: '⭐', desc: 'Papan buatan sendiri.', L: b.L, S: b.S, custom: true })); } catch (e) { c = []; }
+  BOARDS = BUILTIN_BOARDS.concat(c);
+}
 const boardById = id => BOARDS.find(b => b.id === id) || BOARDS[0];
 // papan valid: tangga naik, ular turun, tidak ada ujung yang sama (tidak ada rantai), kotak 100 bebas
 function validBoard(L, Sn) {
@@ -383,6 +392,7 @@ function genRandomBoard() {
   }
   return { L: BOARDS[0].L, S: BOARDS[0].S };
 }
+refreshBoards();
 function applyBoard() {
   const m = boardById(S.board); let L = m.L, Sn = m.S;
   if (m.id === 'acak') { const g = genRandomBoard(); L = g.L; Sn = g.S; }
@@ -513,6 +523,36 @@ function startGame() {
   if (S.questions === 'mati' && S.mode !== 'bebas') toast('Pertanyaan sedang dimatikan di Pengaturan');
   else toast('Giliran pertama: ' + players[0].name);
   if (S.music) startMusic();
+  sfx('turn'); saveGame();
+  if (cur().cpu) scheduleCpu();
+}
+
+/* ---------- simpan & lanjutkan permainan ---------- */
+const SAVE_V = 1;
+function saveGame() {
+  if (!G || G.over) return;
+  store.set('game', { v: SAVE_V, t: Date.now(), mode: G.mode, qMode: G.qMode, levels: G.levels, time: G.time, cur: G.cur, turns: G.turns, board: S.board, L: LADDERS, S: SNAKES,
+    players: G.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, cpu: p.cpu, pos: p.pos, score: p.score, correct: p.correct, wrong: p.wrong, skip: p.skip, ladders: p.ladders, snakes: p.snakes })) });
+}
+const clearSave = () => store.del('game');
+function loadSavedGame() {
+  try {
+    const g = store.get('game', null);
+    if (g && g.v === SAVE_V && Array.isArray(g.players) && g.players.length >= 1 && g.players.length <= 4 && g.players.every(p => p.pos >= 1 && p.pos <= 100 && typeof p.name === 'string') && g.cur >= 0 && g.cur < g.players.length && g.L && g.S && validBoard(g.L, g.S)) return g;
+  } catch (e) { }
+  return null;
+}
+function resumeGame() {
+  const g = loadSavedGame(); if (!g) { toast('Tidak ada permainan tersimpan'); return; }
+  closeAllModals();
+  LADDERS = Object.assign({}, g.L); SNAKES = Object.assign({}, g.S);
+  G = { id: ++gid, players: g.players.map(p => Object.assign({}, p)), cur: g.cur, mode: g.mode, qMode: g.qMode, levels: g.levels || null, time: g.time || 0, busy: false, over: false, qOpen: false, turns: g.turns || 0, log: [] };
+  setSpeedVars(); showScreen('game');
+  buildBoard(); buildDice(); renderPawns(); renderPlayers(); renderTurn(); setControls(); syncAudioButtons();
+  $('#infoLine').textContent = 'Permainan dilanjutkan';
+  $('#miniLog').textContent = `Dilanjutkan · Mode ${(MODES[G.mode] || {}).name || G.mode} · ${G.players.length} pemain`;
+  toast('▶️ Permainan dilanjutkan');
+  if (S.music) startMusic();
   sfx('turn');
   if (cur().cpu) scheduleCpu();
 }
@@ -626,7 +666,7 @@ async function doTurn() {
   await sleep(gSpeed().pause); if (stale(id)) return;
 
   G.busy = false;
-  if (roll === 6 && S.rules.six && !p.skip) { toast(`🎉 Angka 6! ${p.name} main lagi`); sfx('turn'); renderTurn(); setControls(); if (p.cpu) scheduleCpu(); return; }
+  if (roll === 6 && S.rules.six && !p.skip) { toast(`🎉 Angka 6! ${p.name} main lagi`); sfx('turn'); renderTurn(); setControls(); saveGame(); if (p.cpu) scheduleCpu(); return; }
   nextTurn();
 }
 
@@ -638,7 +678,7 @@ function nextTurn() {
     if (p.skip) { p.skip = false; toast(`${p.name} kehilangan giliran`); logLine(`⏭️ ${p.name} dilewati`); G.cur = (G.cur + 1) % n; }
     break;
   } while (++guard < 4);
-  G.busy = false; renderPlayers(); renderTurn(); setControls(); sfx('turn');
+  G.busy = false; renderPlayers(); renderTurn(); setControls(); sfx('turn'); saveGame();
   if (n > 1) toast(`Giliran: ${cur().name}`, 1400);
   if (cur().cpu) scheduleCpu();
 }
@@ -695,8 +735,8 @@ function askQuestion(p, cell) {
       }
       saveStats(); checkAch(); renderPlayers();
       $('#qRes', o).innerHTML = ok
-        ? `<div class="result ok">✅ Benar! +${pts} poin 🎉<br>${esc(q.exp || '')}</div>`
-        : `<div class="result no">${timeout ? '⏰ Waktu habis!' : '❌ Belum tepat.'} Jawaban benar: <b>${'ABCD'[q.ans]}. ${esc(q.opts[q.ans])}</b> (−2 poin)<br>${esc(q.exp || 'Coba lagi di soal berikutnya ya!')}</div>`;
+        ? `<div class="result ok"><div class="mrow">${mascot()}<div>✅ Benar! +${pts} poin 🎉<br><i>${esc(pick(MASCOT_OK))}</i><br>${esc(q.exp || '')}</div></div></div>`
+        : `<div class="result no"><div class="mrow">${mascot()}<div>${timeout ? '⏰ Waktu habis!' : '❌ Belum tepat.'} Jawaban benar: <b>${'ABCD'[q.ans]}. ${esc(q.opts[q.ans])}</b> (−2 poin)<br><i>${esc(pick(MASCOT_NO))}</i><br>${esc(q.exp || 'Coba lagi di soal berikutnya ya!')}</div></div></div>`;
       const sk = $('#qSkip', o); if (sk) sk.hidden = true;
       logLine(`${ok ? '✅' : '❌'} ${p.name} ${ok ? 'benar' : 'salah'} (kotak ${cell})`);
       const res = { asked: true, correct: ok, skipped: false, timeout: !!timeout };
@@ -725,7 +765,7 @@ function askQuestion(p, cell) {
 
 /* ---------- selesai permainan ---------- */
 async function endGame(winner) {
-  const id = G.id; G.over = true; G.busy = false;
+  const id = G.id; G.over = true; G.busy = false; clearSave();
   winner.score += 150; // bonus garis finis (50) + menang (100)
   sfx('win'); confetti(180); setTimeout(() => confetti(100), 700);
   spark(100, '🏆'); renderPlayers(); renderTurn(); setControls();
@@ -742,7 +782,7 @@ async function endGame(winner) {
   saveStats(); saveHist(); checkAch();
   await sleep(1200); if (stale(id)) return;
   const ranked = players.slice().sort((a, b) => (b === winner) - (a === winner) || b.pos - a.pos || b.score - a.score);
-  const o = openModal(`<div class="winbox"><div class="trophy">🏆</div><h3 style="font-size:1.5rem;margin:4px 0">${esc(winner.avatar)} ${esc(winner.name)} MENANG!</h3>
+  const o = openModal(`<div class="winbox">${mascot('big')}<div class="trophy">🏆</div><h3 style="font-size:1.5rem;margin:4px 0">${esc(winner.avatar)} ${esc(winner.name)} MENANG!</h3>
     <p style="margin:2px 0 10px">Selamat! Mencapai kotak 100 dalam ${G.turns} lemparan 🎉</p>
     ${ranked.map((p, i) => `<div class="rank" style="border-left:8px solid ${esc(p.color)}"><span class="no">${['🥇', '🥈', '🥉', '4️⃣'][i]}</span><span>${esc(p.avatar)} <b>${esc(p.name)}</b><br><small>Kotak ${p.pos} · ✅${p.correct} ❌${p.wrong}</small></span><span class="sc"><b>⭐${p.score}</b></span></div>`).join('')}
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn green" data-w="again">🔁 Main Lagi</button><button class="btn blue" data-w="menu">🏠 Menu</button></div>
@@ -793,7 +833,7 @@ const MENU = [
   { t: 'Informasi Game', ic: 'ℹ️', c: 'pink', go: 'info' },
   { t: 'Bagikan ke WhatsApp', ic: '💬', c: 'green', href: true }
 ];
-const RENDER = { menu: renderMenu, players: renderPlayersScreen, pset: renderPset, mode: renderModeScreen, boards: renderBoardsScreen, theme: renderThemeScreen, editor: renderEditor, stats: renderStats, board: renderBoardScreen, settings: renderSettings, help: renderHelp, info: renderInfo };
+const RENDER = { menu: renderMenu, players: renderPlayersScreen, pset: renderPset, mode: renderModeScreen, boards: renderBoardsScreen, bedit: renderBoardEditor, theme: renderThemeScreen, editor: renderEditor, stats: renderStats, board: renderBoardScreen, settings: renderSettings, help: renderHelp, info: renderInfo };
 function showScreen(id, noPush) {
   $$('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + id));
   curScreen = id;
@@ -804,7 +844,7 @@ function showScreen(id, noPush) {
 async function exitGame() {
   if (!G) { showScreen('menu'); return; }
   if (G.over) { G = null; closeAllModals(); showScreen('menu'); return; }
-  if (await confirmBox('Keluar dari permainan? Kemajuan permainan ini tidak disimpan.', { yes: 'Keluar', danger: true })) { G = null; closeAllModals(); showScreen('menu'); }
+  if (await confirmBox('Keluar ke menu? Permainan ini sudah tersimpan dan bisa dilanjutkan dari menu utama.', { yes: 'Keluar' })) { G = null; closeAllModals(); showScreen('menu'); }
 }
 window.addEventListener('popstate', e => {
   if (curScreen === 'game' && G && !G.over) { try { history.pushState({ s: 'game' }, ''); } catch (er) { } exitGame(); return; }
@@ -816,10 +856,11 @@ window.addEventListener('popstate', e => {
 /* ---------- menu utama ---------- */
 function countLabel() { return S.count === 'cpu' ? '1 pemain vs komputer' : S.count + ' pemain'; }
 function renderMenu() {
-  $('#menuGrid').innerHTML = MENU.map(m => m.href
+  const sv = loadSavedGame();
+  $('#menuGrid').innerHTML = (sv ? [{ t: 'LANJUTKAN PERMAINAN', ic: '⏯️', c: 'gold main', act: 'resume' }] : []).concat(MENU).map(m => m.href
     ? `<a class="btn ${m.c}" href="${esc(waLink())}" target="_blank" rel="noopener"><span class="ic">${m.ic}</span><span>${esc(m.t)}</span></a>`
     : `<button class="btn ${m.c}" ${m.go ? `data-go="${m.go}"` : `data-act="${m.act}"`}><span class="ic">${m.ic}</span><span>${esc(m.t)}</span></button>`).join('');
-  $('#menuSummary').innerHTML = `Mode: <b>${MODES[S.mode].icon} ${esc(MODES[S.mode].name)}</b><br>Papan: <b>${boardById(S.board).icon} ${esc(boardById(S.board).name)}</b><br>Pemain: <b>${esc(countLabel())}</b><br>Tema: <b>${themeById(S.theme).icon} ${esc(themeById(S.theme).name)}</b><br>Soal: <b>${Q.length}</b> · Pertanyaan: <b>${{ wajib: 'wajib', opsional: 'opsional', mati: 'mati' }[S.questions]}</b>`;
+  $('#menuSummary').innerHTML = `Mode: <b>${MODES[S.mode].icon} ${esc(MODES[S.mode].name)}</b><br>Papan: <b>${boardById(S.board).icon} ${esc(boardById(S.board).name)}</b><br>Pemain: <b>${esc(countLabel())}</b><br>Tema: <b>${themeById(S.theme).icon} ${esc(themeById(S.theme).name)}</b><br>Soal: <b>${Q.length}</b> · Pertanyaan: <b>${{ wajib: 'wajib', opsional: 'opsional', mati: 'mati' }[S.questions]}</b>${sv ? `<br>⏯️ Tersimpan: <b>${esc(sv.players.map(p => p.name).join(', '))}</b>` : ''}`;
 }
 
 /* ---------- jumlah pemain ---------- */
@@ -854,7 +895,7 @@ function renderModeScreen() {
 }
 
 /* ---------- model papan ---------- */
-function boardPreview(m) {
+function boardPreview(m, cls = 'bprev') {
   if (m.id === 'acak') return '<svg viewBox="0 0 100 100" class="bprev"><text x="50" y="66" font-size="50" text-anchor="middle">🎰</text></svg>';
   let g = '';
   Object.keys(m.L).forEach(k => {
@@ -866,11 +907,62 @@ function boardPreview(m) {
     const cx = (h.x + t.x) / 20 + (h.y - t.y) / 20 * .35 * sg, cy = (h.y + t.y) / 20 + (t.x - h.x) / 20 * .35 * sg;
     g += `<path d="M${h.x / 10} ${h.y / 10} Q${cx} ${cy} ${t.x / 10} ${t.y / 10}" fill="none" stroke="${SNAKE_COLORS[i % SNAKE_COLORS.length]}" stroke-width="2.6" stroke-linecap="round"/><circle cx="${h.x / 10}" cy="${h.y / 10}" r="2.8" fill="#e8264f"/>`;
   });
-  return `<svg viewBox="0 0 100 100" class="bprev">${g}</svg>`;
+  return `<svg viewBox="0 0 100 100" class="${cls}">${g}</svg>`;
 }
 function renderBoardsScreen() {
-  $('#b-boards').innerHTML = `<div class="card"><h3>Pilih model papan</h3><div class="grid2">${BOARDS.map(m => `<div class="choice bcard${S.board === m.id ? ' sel' : ''}" data-act="set-board" data-v="${m.id}">${boardPreview(m)}<b>${m.icon} ${esc(m.name)}</b><small>${esc(m.desc)}</small><small>${m.id === 'acak' ? '🪜 ? · 🐍 ?' : `🪜 ${Object.keys(m.L).length} · 🐍 ${Object.keys(m.S).length}`}</small></div>`).join('')}</div></div>
+  $('#b-boards').innerHTML = `<button class="btn purple big" data-act="be-new">🛠️ Buat Papan Sendiri</button>
+    <div class="card"><h3>Pilih model papan</h3><div class="grid2">${BOARDS.map(m => `<div class="choice bcard${S.board === m.id ? ' sel' : ''}" data-act="set-board" data-v="${esc(m.id)}">${boardPreview(m)}<b>${m.icon} ${esc(m.name)}</b><small>${esc(m.desc)}</small><small>${m.id === 'acak' ? '🪜 ? · 🐍 ?' : `🪜 ${Object.keys(m.L).length} · 🐍 ${Object.keys(m.S).length}`}</small>${m.custom ? `<div class="row" style="justify-content:center;margin-top:6px"><button class="btn small blue" data-act="edit-board" data-id="${esc(m.id)}" aria-label="Edit papan">✏️</button><button class="btn small red" data-act="del-board" data-id="${esc(m.id)}" aria-label="Hapus papan">🗑️</button></div>` : ''}</div>`).join('')}</div></div>
     <button class="btn pink big" data-act="start">▶ MULAI BERMAIN</button>`;
+}
+
+/* ---------- editor papan buatan sendiri ---------- */
+let BE = { id: null, name: '', L: {}, S: {}, tool: 'ladder', pending: null };
+const rowOf = n => Math.floor((n - 1) / 10);
+const beUsed = n => Object.keys(BE.L).some(k => +k === n || BE.L[k] === n) || Object.keys(BE.S).some(k => +k === n || BE.S[k] === n);
+const beRole = n => (Object.keys(BE.L).some(k => +k === n || BE.L[k] === n) ? 'ld' : (Object.keys(BE.S).some(k => +k === n || BE.S[k] === n) ? 'sn' : ''));
+function renderBoardEditor() {
+  let cells = '';
+  for (let r = 0; r < 10; r++) {
+    const row = 9 - r;
+    for (let c = 0; c < 10; c++) {
+      const n = row * 10 + (row % 2 === 0 ? c + 1 : 10 - c);
+      cells += `<button class="becell n${n % 6} ${BE.pending === n ? 'pend' : beRole(n)}" data-act="be-cell" data-n="${n}" aria-label="Kotak ${n}">${n}</button>`;
+    }
+  }
+  const hint = BE.tool === 'del' ? 'Ketuk ujung tangga atau ular yang ingin dihapus.'
+    : BE.tool === 'ladder' ? (BE.pending ? `Sekarang ketuk kotak ATAS tempat tangga berakhir (lebih besar dari ${BE.pending}).` : 'Ketuk kotak BAWAH tempat tangga dimulai.')
+      : (BE.pending ? `Sekarang ketuk kotak EKOR ular (lebih kecil dari ${BE.pending}).` : 'Ketuk kotak KEPALA ular (bagian atas).');
+  $('#b-bedit').innerHTML = `<div class="card"><label class="f">Nama papan<input type="text" id="beName" maxlength="16" placeholder="Contoh: Papan Seru Kirana" value="${esc(BE.name)}"></label>
+    <div class="pillrow" style="margin:10px 0 6px">${[['ladder', '🪜 Tangga'], ['snake', '🐍 Ular'], ['del', '🗑️ Hapus']].map(([k, l]) => `<span class="pill${BE.tool === k ? ' sel' : ''}" data-act="be-tool" data-v="${k}">${l}</span>`).join('')}</div>
+    <p style="margin:4px 0;min-height:2.6em">${esc(hint)}</p>
+    <div class="bewrap"><div class="begrid">${cells}</div>${boardPreview({ id: 'x', L: BE.L, S: BE.S }, 'beover')}</div>
+    <p style="margin:4px 0">🪜 ${Object.keys(BE.L).length}/20 · 🐍 ${Object.keys(BE.S).length}/20</p>
+    <div class="grid2"><button class="btn orange small" data-act="be-random">🎰 Isi Acak</button><button class="btn orange small" data-act="be-clear">🧹 Kosongkan</button></div></div>
+    <button class="btn pink big" data-act="be-save">💾 Simpan Papan</button>`;
+}
+function beTap(n) {
+  const nl = Object.keys(BE.L).length, ns = Object.keys(BE.S).length;
+  if (BE.tool === 'del') {
+    let hit = false;
+    for (const k in BE.L) { if (+k === n || BE.L[k] === n) { delete BE.L[k]; hit = true; break; } }
+    if (!hit) for (const k in BE.S) { if (+k === n || BE.S[k] === n) { delete BE.S[k]; hit = true; break; } }
+    if (!hit) toast('Tidak ada tangga atau ular di kotak ini');
+    BE.pending = null; renderBoardEditor(); return;
+  }
+  if (n === 100) { toast('Kotak 100 adalah garis finis, tidak boleh dipakai'); return; }
+  if (BE.pending === n) { BE.pending = null; renderBoardEditor(); return; }
+  if (beUsed(n)) { toast('Kotak ini sudah dipakai'); return; }
+  if (BE.pending == null) {
+    if (BE.tool === 'ladder' && nl >= 20) { toast('Maksimal 20 tangga'); return; }
+    if (BE.tool === 'snake' && ns >= 20) { toast('Maksimal 20 ular'); return; }
+    BE.pending = n; renderBoardEditor(); return;
+  }
+  const a = BE.pending;
+  if (rowOf(a) === rowOf(n)) { toast('Pilih kotak di baris yang berbeda'); return; }
+  if (BE.tool === 'ladder') { if (n <= a) { toast('Tangga harus naik ke kotak yang lebih besar'); return; } BE.L[a] = n; }
+  else { if (n >= a) { toast('Ekor ular harus di kotak yang lebih kecil dari kepalanya'); return; } if (n < 2) { toast('Ekor ular tidak boleh di kotak 1'); return; } BE.S[a] = n; }
+  if (!validBoard(BE.L, BE.S)) { delete BE.L[a]; delete BE.S[a]; toast('Susunan tidak valid'); }
+  BE.pending = null; renderBoardEditor();
 }
 
 /* ---------- tema ---------- */
@@ -938,6 +1030,8 @@ function renderHelp() {
     ['🏆 Cara memenangkan permainan', '<p>Pemain pertama yang mencapai <b>kotak 100</b> menang. Jika aturan "harus pas di 100" aktif, angka dadu yang berlebih membuat pion memantul balik.</p>'],
     ['🗺️ Model papan', '<p>Buka <b>Pilih Model Papan</b> untuk memilih susunan ular dan tangga: Klasik, Tangga Banyak, Pemula, Waspada Ular, Ular Raja, Zig-Zag, Tanpa Ular, atau Acak (papan baru tiap permainan). Pilihanmu tersimpan.</p>'],
     ['💬 Cara membagikan game', '<p>Tekan <b>Bagikan ke WhatsApp</b> di menu utama atau di halaman Informasi Game, lalu pilih teman atau grup. Setelah menang, ada juga tombol untuk membagikan hasilmu.</p>'],
+    ['⏯️ Cara melanjutkan permainan', '<p>Permainan tersimpan otomatis setiap giliran. Jika game ditutup di tengah jalan, buka lagi lalu tekan <b>LANJUTKAN PERMAINAN</b> di menu utama. Tombol ini hilang setelah permainan selesai.</p>'],
+    ['🛠️ Cara membuat papan sendiri', '<p>Buka <b>Pilih Model Papan</b> lalu tekan <b>Buat Papan Sendiri</b>. Pilih alat 🪜 Tangga atau 🐍 Ular, lalu ketuk dua kotak: kotak bawah lalu atas untuk tangga, kepala lalu ekor untuk ular. Alat 🗑️ Hapus menghapus tangga atau ular. Beri nama, lalu Simpan.</p>'],
     ['🎨 Cara mengganti tema', '<p>Buka <b>Pilih Tema</b> di menu, atau tekan tombol 🎨 saat bermain. Tersedia 10 tema: Pelangi, Pink Cute, Galaxy, Hutan, Laut, Kartun, Candy, Dark Gaming, Klasik, Neon.</p>'],
     ['📝 Cara mengedit soal', '<p>Buka <b>Pengelola Soal</b>. Tekan <b>Tambah</b> untuk soal baru, ✏️ untuk mengubah, 🗑️ untuk menghapus. Kamu bisa mengatur kategori, tingkat kesulitan, jawaban benar, pembahasan, dan nomor kotak 1–100. Tersedia juga cari soal, impor/ekspor JSON, dan reset soal bawaan. Semua tersimpan otomatis.</p>'],
     ['🔕 Cara mematikan pertanyaan', '<p>Buka <b>Pengaturan</b> → Pertanyaan matematika → pilih <b>Dimatikan</b>. Atau pilih <b>Mode Bebas</b>. Pilih <b>Opsional</b> bila soal boleh dilewati.</p>'],
@@ -1043,7 +1137,8 @@ function importQ() {
 /* ---------- aksi (delegasi klik) ---------- */
 const ACTIONS = {
   'splash-start'() { showScreen('menu'); if (S.music) startMusic(); },
-  start() { startGame(); },
+  async start() { if (loadSavedGame() && !(await confirmBox('Ada permainan yang belum selesai. Mulai permainan baru akan menimpanya. Lanjutkan?', { yes: 'Mulai Baru', danger: true }))) return; startGame(); },
+  resume() { resumeGame(); },
   'set-count'(el) { S.count = el.dataset.v; saveSettings(); renderPlayersScreen(); },
   'set-avatar'(el) { S.players[+el.dataset.i].avatar = el.dataset.v; saveSettings(); renderPset(); },
   'set-color'(el) {
@@ -1055,6 +1150,33 @@ const ACTIONS = {
   'set-board'(el) { S.board = el.dataset.v; saveSettings(); renderBoardsScreen(); toast(boardById(S.board).icon + ' Papan ' + boardById(S.board).name); },
   async 'copy-link'() { let ok = false; try { await navigator.clipboard.writeText(GAME_URL); ok = true; } catch (e) { try { const t = document.createElement('textarea'); t.value = GAME_URL; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) { } } toast(ok ? 'Tautan tersalin ✅' : GAME_URL, ok ? 1800 : 5000); },
   async 'share-native'() { try { await navigator.share({ title: 'KIRANA MAIN ULAR TANGGA', text: SHARE_TEXT, url: GAME_URL }); } catch (e) { /* dibatalkan */ } },
+  'be-new'() { BE = { id: null, name: '', L: {}, S: {}, tool: 'ladder', pending: null }; showScreen('bedit'); },
+  'be-tool'(el) { BE.tool = el.dataset.v; BE.pending = null; renderBoardEditor(); },
+  'be-cell'(el) { beTap(+el.dataset.n); },
+  'be-random'() { const g = genRandomBoard(); BE.L = Object.assign({}, g.L); BE.S = Object.assign({}, g.S); BE.pending = null; renderBoardEditor(); },
+  async 'be-clear'() { if (!Object.keys(BE.L).length && !Object.keys(BE.S).length) return; if (await confirmBox('Kosongkan semua tangga dan ular di papan ini?', { yes: 'Kosongkan', danger: true })) { BE.L = {}; BE.S = {}; BE.pending = null; renderBoardEditor(); } },
+  'be-save'() {
+    const name = (BE.name || '').trim().slice(0, 16);
+    if (!name) { toast('Isi nama papan dulu'); const i = $('#beName'); if (i) i.focus(); return; }
+    if (!Object.keys(BE.L).length && !Object.keys(BE.S).length) { toast('Tambahkan minimal 1 tangga atau ular'); return; }
+    if (!validBoard(BE.L, BE.S)) { toast('Susunan papan tidak valid'); return; }
+    const list = (store.get('boards', []) || []).slice();
+    if (BE.id) { const i = list.findIndex(b => b.id === BE.id); const o = { id: BE.id, name, L: Object.assign({}, BE.L), S: Object.assign({}, BE.S) }; if (i >= 0) list[i] = o; else list.push(o); }
+    else {
+      if (list.length >= 12) { toast('Maksimal 12 papan buatan sendiri'); return; }
+      BE.id = 'c' + Date.now().toString(36); list.push({ id: BE.id, name, L: Object.assign({}, BE.L), S: Object.assign({}, BE.S) });
+    }
+    store.set('boards', list); refreshBoards(); S.board = BE.id; saveSettings();
+    toast('Papan tersimpan ✅'); showScreen('boards');
+  },
+  'edit-board'(el) { const m = BOARDS.find(b => b.id === el.dataset.id && b.custom); if (!m) return; BE = { id: m.id, name: m.name, L: Object.assign({}, m.L), S: Object.assign({}, m.S), tool: 'ladder', pending: null }; showScreen('bedit'); },
+  async 'del-board'(el) {
+    const m = BOARDS.find(b => b.id === el.dataset.id && b.custom); if (!m) return;
+    if (!(await confirmBox(`Hapus papan "${m.name}"?`, { yes: 'Hapus', danger: true }))) return;
+    store.set('boards', (store.get('boards', []) || []).filter(b => b.id !== m.id)); refreshBoards();
+    if (S.board === m.id) { S.board = 'klasik'; saveSettings(); }
+    renderBoardsScreen(); toast('Papan dihapus');
+  },
   'set-theme'(el) { S.theme = el.dataset.v; saveSettings(); applyTheme(S.theme); renderThemeScreen(); },
   'q-add'() { openQForm(null); },
   'q-edit'(el) { const q = Q.find(x => x.id === el.dataset.id); if (q) openQForm(q); },
@@ -1083,6 +1205,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset && t.dataset.pname !== undefined) { S.players[+t.dataset.pname].name = t.value.slice(0, 16); saveSettings(); }
+  else if (t.id === 'beName') { BE.name = t.value.slice(0, 16); }
   else if (t.id === 'eq') { E.q = t.value; E.page = 0; renderQList(); }
   else if (t.id === 'ecell') { E.cell = t.value; E.page = 0; renderQList(); }
 });
@@ -1120,6 +1243,6 @@ function init() {
   showScreen('splash', true);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('service-worker.js').catch(() => { });
 }
-window.__KUT = { get G() { return G; }, get S() { return S; }, get Q() { return Q; }, get ST() { return ST; }, get SNAKES() { return SNAKES; }, get LADDERS() { return LADDERS; }, SPEEDS, BOARDS, validBoard, genRandomBoard, applyBoard };
+window.__KUT = { get G() { return G; }, get S() { return S; }, get Q() { return Q; }, get ST() { return ST; }, get SNAKES() { return SNAKES; }, get LADDERS() { return LADDERS; }, SPEEDS, get BOARDS() { return BOARDS; }, loadSavedGame, validBoard, genRandomBoard, applyBoard };
 init();
 })();

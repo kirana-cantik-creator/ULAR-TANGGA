@@ -261,3 +261,16 @@ details.help p,details.help ol,details.help ul{margin:0 0 12px;line-height:1.55;
 a.btn{text-decoration:none}
 .bcard svg.bprev{display:block;width:100%;aspect-ratio:1;border-radius:10px;margin-bottom:6px;background-color:var(--boardBg);background-image:linear-gradient(rgba(0,0,0,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.13) 1px,transparent 1px);background-size:10% 10%;border:2px solid rgba(0,0,0,.12)}
 .bcard b{display:block}
+.mrow{display:flex;gap:10px;align-items:center}
+.mascot{width:64px;height:64px;border-radius:50%;object-fit:cover;border:3px solid #fff;box-shadow:0 3px 8px rgba(0,0,0,.35);flex:none;background:#ffd6ec}
+.mascot.hop{animation:mhop .6s ease-in-out 3}
+.mascot.big{display:block;width:104px;height:104px;margin:0 auto 4px}
+@keyframes mhop{50%{transform:translateY(-8px) rotate(-5deg)}}
+.bewrap{position:relative;width:min(100%,62dvh);aspect-ratio:1;margin:8px auto;border:3px solid var(--a2);border-radius:10px;overflow:hidden}
+.begrid{position:absolute;inset:0;display:grid;grid-template:repeat(10,1fr)/repeat(10,1fr);gap:1px;background:rgba(0,0,0,.2)}
+.becell{border:0;padding:1px 3px;font:900 clamp(8px,2.4vw,13px) var(--font);color:var(--cellInk);text-align:left;vertical-align:top;cursor:pointer;display:flex;align-items:flex-start;border-radius:0;touch-action:manipulation}
+.becell.n1{background:var(--c1)}.becell.n2{background:var(--c2)}.becell.n3{background:var(--c3)}.becell.n4{background:var(--c4)}.becell.n5{background:var(--c5)}.becell.n0{background:var(--c6)}
+.becell.ld{box-shadow:inset 0 0 0 3px #b9772e}
+.becell.sn{box-shadow:inset 0 0 0 3px #1f9d4a}
+.becell.pend{box-shadow:inset 0 0 0 4px #e8264f;animation:pulse .8s ease-in-out infinite}
+svg.beover{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
