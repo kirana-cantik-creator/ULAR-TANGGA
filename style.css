@@ -257,3 +257,7 @@ details.help p,details.help ol,details.help ul{margin:0 0 12px;line-height:1.55;
 .pcard .pi b{font-size:.88rem}
 .pcard .sc{font-size:.95rem;padding:3px 6px;min-width:36px}
 .cell{text-shadow:0 0 3px var(--cellGlow,rgba(255,255,255,.9))}
+
+a.btn{text-decoration:none}
+.bcard svg.bprev{display:block;width:100%;aspect-ratio:1;border-radius:10px;margin-bottom:6px;background-color:var(--boardBg);background-image:linear-gradient(rgba(0,0,0,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.13) 1px,transparent 1px);background-size:10% 10%;border:2px solid rgba(0,0,0,.12)}
+.bcard b{display:block}

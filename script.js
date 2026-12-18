@@ -2,7 +2,10 @@
 'use strict';
 /* ===== KIRANA MAIN ULAR TANGGA - dibuat oleh KIRANA CANTIK ===== */
 /* ---------- util ---------- */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
+const GAME_URL = 'https://kirana-cantik-creator.github.io/ULAR-TANGGA/';
+const SHARE_TEXT = '🎲🐍 Ayo main KIRANA MAIN ULAR TANGGA! Ular tangga seru sambil belajar matematika, gratis dan bisa dimainkan offline.\n👉 ' + GAME_URL + '\nDibuat oleh KIRANA CANTIK';
+const waLink = t => 'https://wa.me/?text=' + encodeURIComponent(t || SHARE_TEXT);
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,6 +36,7 @@ const DEFAULT_SETTINGS = {
   difficulty: 'campuran',  // 1..4 | campuran
   time: 0,                 // detik, 0 = tanpa batas
   mode: 'klasik',
+  board: 'klasik',         // model papan, lihat BOARDS
   count: 'cpu',            // cpu | 2 | 3 | 4
   rules: { six: true, exact: true, snakeSave: false, ladderFail: false },
   players: [
@@ -348,8 +352,42 @@ function confLoop() {
 }
 
 /* ---------- papan: 100 kotak, ular, tangga ---------- */
-const LADDERS = { 1: 38, 4: 14, 9: 31, 21: 42, 28: 84, 36: 44, 51: 67, 71: 91, 80: 97 };
-const SNAKES = { 16: 6, 47: 26, 49: 11, 56: 53, 62: 19, 64: 60, 87: 24, 93: 73, 95: 75, 98: 78 };
+let LADDERS = {}, SNAKES = {};
+const BOARDS = [
+  { id: 'klasik', name: 'Klasik', icon: '🎲', desc: 'Papan tradisional, seimbang antara tangga dan ular.', L: { 1: 38, 4: 14, 9: 31, 21: 42, 28: 84, 36: 44, 51: 67, 71: 91, 80: 97 }, S: { 16: 6, 47: 26, 49: 11, 56: 53, 62: 19, 64: 60, 87: 24, 93: 73, 95: 75, 98: 78 } },
+  { id: 'mudah', name: 'Tangga Banyak', icon: '🪜', desc: 'Banyak tangga, ular sedikit. Cocok untuk anak kecil.', L: { 3: 22, 8: 30, 12: 33, 20: 41, 27: 48, 35: 57, 42: 63, 50: 72, 58: 79, 66: 87, 74: 92, 83: 98 }, S: { 31: 10, 55: 34, 68: 47, 89: 70, 96: 76 } },
+  { id: 'pemula', name: 'Pemula', icon: '🐣', desc: 'Tangga panjang, hanya 3 ular pendek. Paling ramah.', L: { 4: 25, 9: 31, 17: 39, 28: 52, 36: 58, 46: 70, 61: 83, 75: 95 }, S: { 49: 33, 79: 60, 97: 77 } },
+  { id: 'seru', name: 'Waspada Ular', icon: '🐍', desc: '14 ular mengintai! Hati-hati melangkah.', L: { 5: 27, 18: 44, 33: 56, 47: 69, 60: 83, 72: 94 }, S: { 98: 79, 95: 54, 91: 73, 86: 46, 81: 61, 77: 37, 74: 51, 66: 28, 62: 21, 55: 34, 49: 12, 40: 9, 36: 3, 26: 7 } },
+  { id: 'raja', name: 'Ular Raja', icon: '👑', desc: 'Tangga dan ular sangat panjang. Naik drastis, jatuh drastis!', L: { 2: 44, 11: 49, 24: 63, 40: 85, 55: 93 }, S: { 99: 8, 96: 31, 90: 52, 82: 27, 76: 14, 71: 33 } },
+  { id: 'zigzag', name: 'Zig-Zag', icon: '⚡', desc: 'Tangga dan ular berselang-seling, adil untuk semua.', L: { 6: 27, 14: 35, 25: 46, 41: 62, 53: 74, 67: 88, 78: 99 }, S: { 32: 13, 44: 22, 59: 38, 72: 51, 85: 64, 94: 75, 97: 56 } },
+  { id: 'santai', name: 'Tanpa Ular', icon: '🌈', desc: 'Santai! Hanya ada tangga, tidak ada ular sama sekali.', L: { 3: 24, 7: 29, 12: 35, 19: 41, 26: 49, 33: 58, 45: 68, 52: 77, 63: 86, 71: 93 }, S: {} },
+  { id: 'acak', name: 'Acak', icon: '🎰', desc: 'Papan baru yang berbeda setiap kali bermain.', L: {}, S: {} }
+];
+const boardById = id => BOARDS.find(b => b.id === id) || BOARDS[0];
+// papan valid: tangga naik, ular turun, tidak ada ujung yang sama (tidak ada rantai), kotak 100 bebas
+function validBoard(L, Sn) {
+  const used = new Set();
+  for (const k in L) { const a = +k, b = L[k]; if (!(a >= 1 && b <= 99 && b > a) || used.has(a) || used.has(b)) return false; used.add(a); used.add(b); }
+  for (const k in Sn) { const h = +k, t = Sn[k]; if (!(h <= 99 && t >= 2 && t < h) || used.has(h) || used.has(t)) return false; used.add(h); used.add(t); }
+  return true;
+}
+function genRandomBoard() {
+  const row = n => Math.floor((n - 1) / 10);
+  for (let attempt = 0; attempt < 300; attempt++) {
+    const L = {}, Sn = {}, used = new Set(), nl = rndInt(7, 9), ns = rndInt(6, 9);
+    let g = 0;
+    while (Object.keys(L).length < nl && g++ < 600) { const a = rndInt(2, 88), b = a + rndInt(12, 45); if (b > 98 || row(a) === row(b) || used.has(a) || used.has(b)) continue; used.add(a); used.add(b); L[a] = b; }
+    g = 0;
+    while (Object.keys(Sn).length < ns && g++ < 600) { const h = rndInt(14, 99), t = h - rndInt(10, 45); if (t < 2 || row(h) === row(t) || used.has(h) || used.has(t)) continue; used.add(h); used.add(t); Sn[h] = t; }
+    if (Object.keys(L).length === nl && Object.keys(Sn).length === ns && validBoard(L, Sn)) return { L, S: Sn };
+  }
+  return { L: BOARDS[0].L, S: BOARDS[0].S };
+}
+function applyBoard() {
+  const m = boardById(S.board); let L = m.L, Sn = m.S;
+  if (m.id === 'acak') { const g = genRandomBoard(); L = g.L; Sn = g.S; }
+  LADDERS = Object.assign({}, L); SNAKES = Object.assign({}, Sn);
+}
 const SNAKE_COLORS = ['#2fbf4a', '#e8264f', '#8f45e8', '#ff8a1a', '#1aa3d8', '#e6b800', '#d6338c', '#16a085', '#7f8c1a', '#c0392b'];
 function cellRC(n) { const i = n - 1, row = Math.floor(i / 10), col = row % 2 === 0 ? i % 10 : 9 - (i % 10); return { row, col }; }
 function cellPct(n) { const { row, col } = cellRC(n); return { x: (col + .5) * 10, y: (9 - row + .5) * 10 }; }
@@ -467,10 +505,11 @@ function startGame() {
   }
   G = { id: ++gid, players, cur: 0, mode: S.mode, qMode, levels, time, busy: false, over: false, qOpen: false, turns: 0, log: [] };
   setSpeedVars();
+  applyBoard();
   showScreen('game');
   buildBoard(); buildDice(); renderPawns(); renderPlayers(); renderTurn(); setControls(); syncAudioButtons();
   $('#infoLine').textContent = 'Ayo lempar dadunya!';
-  $('#miniLog').textContent = `Mode ${MODES[S.mode].name} · ${players.length} pemain · ${qMode === 'mati' ? 'tanpa pertanyaan' : 'pertanyaan ' + qMode}`;
+  $('#miniLog').textContent = `Papan ${boardById(S.board).name} · Mode ${MODES[S.mode].name} · ${players.length} pemain · ${qMode === 'mati' ? 'tanpa pertanyaan' : 'pertanyaan ' + qMode}`;
   if (S.questions === 'mati' && S.mode !== 'bebas') toast('Pertanyaan sedang dimatikan di Pengaturan');
   else toast('Giliran pertama: ' + players[0].name);
   if (S.music) startMusic();
@@ -706,7 +745,8 @@ async function endGame(winner) {
   const o = openModal(`<div class="winbox"><div class="trophy">🏆</div><h3 style="font-size:1.5rem;margin:4px 0">${esc(winner.avatar)} ${esc(winner.name)} MENANG!</h3>
     <p style="margin:2px 0 10px">Selamat! Mencapai kotak 100 dalam ${G.turns} lemparan 🎉</p>
     ${ranked.map((p, i) => `<div class="rank" style="border-left:8px solid ${esc(p.color)}"><span class="no">${['🥇', '🥈', '🥉', '4️⃣'][i]}</span><span>${esc(p.avatar)} <b>${esc(p.name)}</b><br><small>Kotak ${p.pos} · ✅${p.correct} ❌${p.wrong}</small></span><span class="sc"><b>⭐${p.score}</b></span></div>`).join('')}
-    <div class="row" style="justify-content:center;margin-top:12px"><button class="btn green" data-w="again">🔁 Main Lagi</button><button class="btn blue" data-w="menu">🏠 Menu</button></div></div>`);
+    <div class="row" style="justify-content:center;margin-top:12px"><button class="btn green" data-w="again">🔁 Main Lagi</button><button class="btn blue" data-w="menu">🏠 Menu</button></div>
+    <div class="row" style="justify-content:center;margin-top:8px"><a class="btn gold small" target="_blank" rel="noopener" href="${esc(waLink('🏆 ' + winner.name + ' menang di KIRANA MAIN ULAR TANGGA dengan skor ' + winner.score + '! Yuk coba mainkan juga 👉 ' + GAME_URL))}">💬 Bagikan hasil ke WhatsApp</a></div></div>`);
   o.addEventListener('click', e => {
     const b = e.target.closest('[data-w]'); if (!b) return;
     closeModal(o);
@@ -743,15 +783,17 @@ const MENU = [
   { t: 'Pilih Jumlah Pemain', ic: '👥', c: 'purple', go: 'players' },
   { t: 'Pengaturan Pemain', ic: '🧑‍🎤', c: 'green', go: 'pset' },
   { t: 'Pilih Mode Game', ic: '🎮', c: 'orange', go: 'mode' },
+  { t: 'Pilih Model Papan', ic: '🗺️', c: 'green', go: 'boards' },
   { t: 'Pilih Tema', ic: '🎨', c: 'blue', go: 'theme' },
   { t: 'Pengelola Soal', ic: '📝', c: 'purple', go: 'editor' },
   { t: 'Statistik', ic: '📊', c: 'green', go: 'stats' },
   { t: 'Papan Peringkat', ic: '🏆', c: 'gold', go: 'board' },
   { t: 'Pengaturan', ic: '⚙️', c: 'blue', go: 'settings' },
   { t: 'Petunjuk Permainan', ic: '📖', c: 'orange', go: 'help' },
-  { t: 'Informasi Game', ic: 'ℹ️', c: 'pink', go: 'info' }
+  { t: 'Informasi Game', ic: 'ℹ️', c: 'pink', go: 'info' },
+  { t: 'Bagikan ke WhatsApp', ic: '💬', c: 'green', href: true }
 ];
-const RENDER = { menu: renderMenu, players: renderPlayersScreen, pset: renderPset, mode: renderModeScreen, theme: renderThemeScreen, editor: renderEditor, stats: renderStats, board: renderBoardScreen, settings: renderSettings, help: renderHelp, info: renderInfo };
+const RENDER = { menu: renderMenu, players: renderPlayersScreen, pset: renderPset, mode: renderModeScreen, boards: renderBoardsScreen, theme: renderThemeScreen, editor: renderEditor, stats: renderStats, board: renderBoardScreen, settings: renderSettings, help: renderHelp, info: renderInfo };
 function showScreen(id, noPush) {
   $$('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + id));
   curScreen = id;
@@ -774,8 +816,10 @@ window.addEventListener('popstate', e => {
 /* ---------- menu utama ---------- */
 function countLabel() { return S.count === 'cpu' ? '1 pemain vs komputer' : S.count + ' pemain'; }
 function renderMenu() {
-  $('#menuGrid').innerHTML = MENU.map(m => `<button class="btn ${m.c}" ${m.go ? `data-go="${m.go}"` : `data-act="${m.act}"`}><span class="ic">${m.ic}</span><span>${esc(m.t)}</span></button>`).join('');
-  $('#menuSummary').innerHTML = `Mode: <b>${MODES[S.mode].icon} ${esc(MODES[S.mode].name)}</b><br>Pemain: <b>${esc(countLabel())}</b><br>Tema: <b>${themeById(S.theme).icon} ${esc(themeById(S.theme).name)}</b><br>Soal: <b>${Q.length}</b> · Pertanyaan: <b>${{ wajib: 'wajib', opsional: 'opsional', mati: 'mati' }[S.questions]}</b>`;
+  $('#menuGrid').innerHTML = MENU.map(m => m.href
+    ? `<a class="btn ${m.c}" href="${esc(waLink())}" target="_blank" rel="noopener"><span class="ic">${m.ic}</span><span>${esc(m.t)}</span></a>`
+    : `<button class="btn ${m.c}" ${m.go ? `data-go="${m.go}"` : `data-act="${m.act}"`}><span class="ic">${m.ic}</span><span>${esc(m.t)}</span></button>`).join('');
+  $('#menuSummary').innerHTML = `Mode: <b>${MODES[S.mode].icon} ${esc(MODES[S.mode].name)}</b><br>Papan: <b>${boardById(S.board).icon} ${esc(boardById(S.board).name)}</b><br>Pemain: <b>${esc(countLabel())}</b><br>Tema: <b>${themeById(S.theme).icon} ${esc(themeById(S.theme).name)}</b><br>Soal: <b>${Q.length}</b> · Pertanyaan: <b>${{ wajib: 'wajib', opsional: 'opsional', mati: 'mati' }[S.questions]}</b>`;
 }
 
 /* ---------- jumlah pemain ---------- */
@@ -809,6 +853,26 @@ function renderModeScreen() {
     <button class="btn pink big" data-act="start">▶ MULAI BERMAIN</button>`;
 }
 
+/* ---------- model papan ---------- */
+function boardPreview(m) {
+  if (m.id === 'acak') return '<svg viewBox="0 0 100 100" class="bprev"><text x="50" y="66" font-size="50" text-anchor="middle">🎰</text></svg>';
+  let g = '';
+  Object.keys(m.L).forEach(k => {
+    const a = cellVB(+k), b = cellVB(m.L[k]);
+    g += `<line x1="${a.x / 10}" y1="${a.y / 10}" x2="${b.x / 10}" y2="${b.y / 10}" stroke="#6b3f12" stroke-width="2.6" stroke-linecap="round"/><line x1="${a.x / 10}" y1="${a.y / 10}" x2="${b.x / 10}" y2="${b.y / 10}" stroke="#f3c07a" stroke-width="1.2" stroke-linecap="round"/>`;
+  });
+  Object.keys(m.S).forEach((k, i) => {
+    const h = cellVB(+k), t = cellVB(m.S[k]), sg = i % 2 ? 1 : -1;
+    const cx = (h.x + t.x) / 20 + (h.y - t.y) / 20 * .35 * sg, cy = (h.y + t.y) / 20 + (t.x - h.x) / 20 * .35 * sg;
+    g += `<path d="M${h.x / 10} ${h.y / 10} Q${cx} ${cy} ${t.x / 10} ${t.y / 10}" fill="none" stroke="${SNAKE_COLORS[i % SNAKE_COLORS.length]}" stroke-width="2.6" stroke-linecap="round"/><circle cx="${h.x / 10}" cy="${h.y / 10}" r="2.8" fill="#e8264f"/>`;
+  });
+  return `<svg viewBox="0 0 100 100" class="bprev">${g}</svg>`;
+}
+function renderBoardsScreen() {
+  $('#b-boards').innerHTML = `<div class="card"><h3>Pilih model papan</h3><div class="grid2">${BOARDS.map(m => `<div class="choice bcard${S.board === m.id ? ' sel' : ''}" data-act="set-board" data-v="${m.id}">${boardPreview(m)}<b>${m.icon} ${esc(m.name)}</b><small>${esc(m.desc)}</small><small>${m.id === 'acak' ? '🪜 ? · 🐍 ?' : `🪜 ${Object.keys(m.L).length} · 🐍 ${Object.keys(m.S).length}`}</small></div>`).join('')}</div></div>
+    <button class="btn pink big" data-act="start">▶ MULAI BERMAIN</button>`;
+}
+
 /* ---------- tema ---------- */
 function renderThemeScreen() {
   $('#b-theme').innerHTML = `<div class="themegrid">${THEMES.map(t => `<div class="tcard${S.theme === t.id ? ' sel' : ''}" data-act="set-theme" data-v="${t.id}" style="background:${t.bg}"><b>${t.icon} ${esc(t.name)}</b><div class="mini">${t.cells.map(c => `<i style="background:${c}"></i>`).join('')}</div></div>`).join('')}</div>
@@ -826,6 +890,7 @@ function renderSettings() {
     <div class="card"><h3>🔊 Suara &amp; tampilan</h3>
     <div class="setrow"><div class="t">Musik latar</div>${sw('music', S.music, 'tog')}</div>
     <div class="setrow"><div class="t">Efek suara</div>${sw('sound', S.sound, 'tog')}</div>
+    <div class="setrow"><div class="t">Model papan</div>${sel('board', S.board, BOARDS.map(b => [b.id, b.icon + ' ' + b.name]))}</div>
     <div class="setrow"><div class="t">Tema</div>${sel('theme', S.theme, THEMES.map(t => [t.id, t.icon + ' ' + t.name]))}</div>
     <div class="setrow"><div class="t">Kecepatan animasi<small>Dadu &amp; pion</small></div>${sel('speed', S.speed, [['lambat', 'Lambat'], ['normal', 'Normal'], ['cepat', 'Cepat']])}</div></div>
     <div class="card"><h3>📜 Aturan permainan</h3>
@@ -871,6 +936,8 @@ function renderHelp() {
     ['🐍 Aturan ular', '<p>Jika pionmu berhenti di <b>kepala ular</b>, kamu meluncur turun ke ekornya. Ada aturan opsional: jawab benar agar selamat dari ular.</p>'],
     ['🪜 Aturan tangga', '<p>Jika pionmu berhenti di <b>kaki tangga</b>, kamu naik ke ujung atas tangga. Ada aturan opsional: jawab salah = gagal naik tangga.</p>'],
     ['🏆 Cara memenangkan permainan', '<p>Pemain pertama yang mencapai <b>kotak 100</b> menang. Jika aturan "harus pas di 100" aktif, angka dadu yang berlebih membuat pion memantul balik.</p>'],
+    ['🗺️ Model papan', '<p>Buka <b>Pilih Model Papan</b> untuk memilih susunan ular dan tangga: Klasik, Tangga Banyak, Pemula, Waspada Ular, Ular Raja, Zig-Zag, Tanpa Ular, atau Acak (papan baru tiap permainan). Pilihanmu tersimpan.</p>'],
+    ['💬 Cara membagikan game', '<p>Tekan <b>Bagikan ke WhatsApp</b> di menu utama atau di halaman Informasi Game, lalu pilih teman atau grup. Setelah menang, ada juga tombol untuk membagikan hasilmu.</p>'],
     ['🎨 Cara mengganti tema', '<p>Buka <b>Pilih Tema</b> di menu, atau tekan tombol 🎨 saat bermain. Tersedia 10 tema: Pelangi, Pink Cute, Galaxy, Hutan, Laut, Kartun, Candy, Dark Gaming, Klasik, Neon.</p>'],
     ['📝 Cara mengedit soal', '<p>Buka <b>Pengelola Soal</b>. Tekan <b>Tambah</b> untuk soal baru, ✏️ untuk mengubah, 🗑️ untuk menghapus. Kamu bisa mengatur kategori, tingkat kesulitan, jawaban benar, pembahasan, dan nomor kotak 1–100. Tersedia juga cari soal, impor/ekspor JSON, dan reset soal bawaan. Semua tersimpan otomatis.</p>'],
     ['🔕 Cara mematikan pertanyaan', '<p>Buka <b>Pengaturan</b> → Pertanyaan matematika → pilih <b>Dimatikan</b>. Atau pilih <b>Mode Bebas</b>. Pilih <b>Opsional</b> bila soal boleh dilewati.</p>'],
@@ -885,6 +952,7 @@ function renderInfo() {
     <p>Dibuat oleh:<br><b style="font-size:1.2rem;color:var(--a2)">KIRANA CANTIK</b></p>
     <p>Kritik dan saran:<br>WhatsApp <b>085604987866</b></p>
     <a class="btn green big" href="https://wa.me/6285604987866" target="_blank" rel="noopener" style="text-decoration:none">💬 HUBUNGI PEMBUAT</a></div>
+    <div class="card" style="text-align:center"><h3>📣 Bagikan Game</h3><p>Ajak teman dan keluarga main bersama!</p><div class="row" style="justify-content:center"><a class="btn green" href="${esc(waLink())}" target="_blank" rel="noopener">💬 Kirim lewat WhatsApp</a><button class="btn blue" data-act="copy-link">🔗 Salin Tautan</button>${navigator.share ? '<button class="btn purple" data-act="share-native">📤 Bagikan Lainnya</button>' : ''}</div></div>
     <div class="card"><p>📦 Versi aplikasi: <b>${VERSION}</b></p><p>📶 Bisa dimainkan offline setelah berhasil dimuat.</p><p>💾 Semua data tersimpan di perangkatmu.</p><p>© 2026 KIRANA CANTIK. Hak cipta dilindungi.</p></div>`;
 }
 
@@ -984,6 +1052,9 @@ const ACTIONS = {
     S.players[i].color = c; saveSettings(); renderPset();
   },
   'set-mode'(el) { S.mode = el.dataset.v; saveSettings(); renderModeScreen(); toast(MODES[S.mode].icon + ' Mode ' + MODES[S.mode].name); },
+  'set-board'(el) { S.board = el.dataset.v; saveSettings(); renderBoardsScreen(); toast(boardById(S.board).icon + ' Papan ' + boardById(S.board).name); },
+  async 'copy-link'() { let ok = false; try { await navigator.clipboard.writeText(GAME_URL); ok = true; } catch (e) { try { const t = document.createElement('textarea'); t.value = GAME_URL; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) { } } toast(ok ? 'Tautan tersalin ✅' : GAME_URL, ok ? 1800 : 5000); },
+  async 'share-native'() { try { await navigator.share({ title: 'KIRANA MAIN ULAR TANGGA', text: SHARE_TEXT, url: GAME_URL }); } catch (e) { /* dibatalkan */ } },
   'set-theme'(el) { S.theme = el.dataset.v; saveSettings(); applyTheme(S.theme); renderThemeScreen(); },
   'q-add'() { openQForm(null); },
   'q-edit'(el) { const q = Q.find(x => x.id === el.dataset.id); if (q) openQForm(q); },
@@ -1044,11 +1115,11 @@ document.addEventListener('keydown', e => {
 
 /* ---------- mulai ---------- */
 function init() {
-  applyTheme(S.theme); setSpeedVars(); buildBoard(); buildDice(); syncAudioButtons();
+  applyTheme(S.theme); setSpeedVars(); applyBoard(); buildBoard(); buildDice(); syncAudioButtons();
   try { history.replaceState({ s: 'splash' }, ''); } catch (e) { }
   showScreen('splash', true);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('service-worker.js').catch(() => { });
 }
-window.__KUT = { get G() { return G; }, get S() { return S; }, get Q() { return Q; }, get ST() { return ST; }, SNAKES, LADDERS, SPEEDS };
+window.__KUT = { get G() { return G; }, get S() { return S; }, get Q() { return Q; }, get ST() { return ST; }, get SNAKES() { return SNAKES; }, get LADDERS() { return LADDERS; }, SPEEDS, BOARDS, validBoard, genRandomBoard, applyBoard };
 init();
 })();

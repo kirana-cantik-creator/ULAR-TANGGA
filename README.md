@@ -3,8 +3,9 @@
 Permainan ular tangga edukasi yang menggabungkan hiburan, keberuntungan, dan pembelajaran matematika.
 
 - **Dibuat oleh:** KIRANA CANTIK
+- **Alamat game:** https://kirana-cantik-creator.github.io/ULAR-TANGGA/
 - **Kritik & saran:** WhatsApp 085604987866 (https://wa.me/6285604987866)
-- **Versi:** 1.0.0 · © 2026 KIRANA CANTIK
+- **Versi:** 1.1.0 · © 2026 KIRANA CANTIK
 
 ## Isi proyek
 
@@ -62,3 +63,9 @@ Format JSON impor:
 ## Aturan singkat
 
 Mulai di kotak 1, lempar dadu, capai kotak 100. Berhenti di kaki tangga = naik, di kepala ular = turun. Angka 6 = lempar lagi. Jika "harus pas 100" aktif, kelebihan angka membuat pion memantul balik. Semua aturan bisa diubah di Pengaturan.
+
+## Baru di versi 1.1.0
+
+- **8 model papan:** Klasik, Tangga Banyak, Pemula, Waspada Ular, Ular Raja, Zig-Zag, Tanpa Ular, dan Acak (papan baru tiap permainan). Pilih lewat menu *Pilih Model Papan* atau di Pengaturan.
+- **Bagikan via WhatsApp:** tombol di menu utama, halaman Informasi Game, dan layar kemenangan. Tautan yang dibagikan diatur di `script.js` pada konstanta `GAME_URL`.
+- Service worker kini mengutamakan jaringan, jadi pembaruan muncul saat dimuat ulang dan tetap bisa offline.
