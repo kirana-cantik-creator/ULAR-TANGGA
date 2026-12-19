@@ -274,3 +274,19 @@ a.btn{text-decoration:none}
 .becell.sn{box-shadow:inset 0 0 0 3px #1f9d4a}
 .becell.pend{box-shadow:inset 0 0 0 4px #e8264f;animation:pulse .8s ease-in-out infinite}
 svg.beover{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+
+/* ---------- v1.3: papan panjang, pemain keluarga, sinkron ---------- */
+.pawn{height:auto;aspect-ratio:1}
+.boardcol.long{display:block;width:min(100%,64dvh);margin:0 auto;max-height:66dvh;overflow-y:auto;overscroll-behavior:contain;border-radius:16px;-webkit-overflow-scrolling:touch}
+.boardcol.long #board{width:100%}
+.cell.mile{outline:3px solid #ffb300;outline-offset:-3px}
+@media(orientation:landscape) and (min-width:760px){.boardcol.long{width:min(60dvh,60vw);max-height:92dvh;margin:0}.boardcol.long #board{width:100%}}
+@media(min-width:900px) and (orientation:portrait){.boardcol.long{width:min(100%,60dvh)}}
+.favs{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 10px}
+.chip.fav{cursor:pointer;border:0;font-family:inherit;font-size:.78rem;padding:6px 11px;margin:0}
+.chip.fav.on{background:#1fb04b}
+.syncstat{margin-top:10px;padding:9px 11px;border-radius:12px;background:rgba(0,0,0,.08);font-weight:700;font-size:.85rem;word-break:break-word}
+.syncstat.ok{background:#d9f7e3;color:#0b5a2a}.syncstat.bad{background:#fde0e0;color:#8a1020}
+ol.steps{padding-left:22px;margin:6px 0}ol.steps li{margin:6px 0}
+.btn.gold small{font-weight:700;opacity:.85}
+.becell.pend{animation:none;outline:3px dashed #ff3d8b;outline-offset:-3px}

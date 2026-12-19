@@ -7,6 +7,17 @@ Permainan ular tangga edukasi yang menggabungkan hiburan, keberuntungan, dan pem
 - **Kritik & saran:** WhatsApp 085604987866 (https://wa.me/6285604987866)
 - **Versi:** 1.1.0 · © 2026 KIRANA CANTIK
 
+## Versi 1.3.1
+
+- Tanda hak cipta KIRANA CANTIK di halaman Informasi Game, meta author/copyright di HTML, dan berkas `LICENSE` (hak cipta dilindungi).
+
+## Versi 1.3.0 — yang baru
+
+- **Papan panjang**: 200, 300, 500, atau 1000 kotak (Pilih Model Papan, Pilih Mode Game, atau Pengaturan). Pola model papan diulang tiap 100 kotak; tampilan bergulir mengikuti pion; tetap bisa dilanjutkan.
+- **Pemain Keluarga**: satu tombol untuk 4 pemain KIRANA, AYAH DENI, IBU RURIN, KEVIN, plus chip nama favorit di Pengaturan Pemain.
+- **Bank soal 2.400** (sebelumnya 400): 15 kategori baru termasuk uang, waktu, bangun datar, satuan, logika, dan pengetahuan umum. Bank lama otomatis ditambah, soal buatanmu aman.
+- **Sinkron GitHub**: menu Sinkron GitHub menyimpan/mengambil soal, papan, statistik, riwayat, dan pengaturan ke file `data/kirana-ular-tangga.json` di repo. Perlu token fine-grained (Contents: Read and write) untuk repo ini. Token hanya disimpan di perangkat. Repo publik berarti file sinkron bisa dilihat orang lain.
+
 ## Versi 1.2.0 — yang baru
 
 - **Lanjutkan Permainan**: game otomatis tersimpan; tombol LANJUTKAN muncul di menu utama.
