@@ -1,5 +1,5 @@
 /* Service worker: bisa dimainkan offline setelah dimuat sekali. Jaringan dulu, cache sebagai cadangan. */
-const CACHE = 'kirana-ut-v1.3.1';
+const CACHE = 'kirana-ut-v1.4.0';
 const FILES = ['./', './index.html', './style.css', './script.js', './manifest.json', './assets/logo.png', './assets/icon-192.png', './assets/icon-512.png', './assets/maskot.png', './assets/logo-kirana-cantik.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

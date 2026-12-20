@@ -290,3 +290,10 @@ svg.beover{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 ol.steps{padding-left:22px;margin:6px 0}ol.steps li{margin:6px 0}
 .btn.gold small{font-weight:700;opacity:.85}
 .becell.pend{animation:none;outline:3px dashed #ff3d8b;outline-offset:-3px}
+
+/* ---------- v1.4: hadiah, laporan, tim ---------- */
+.cell.gift:after{content:"🎁";position:absolute;right:1px;bottom:0;font-size:1.15em;line-height:1}
+.rrow{margin:8px 0}.rl{display:flex;align-items:baseline;gap:8px;font-weight:800;font-size:.9rem}.rl span{flex:1}.rl small{opacity:.7;font-weight:700}
+.rbar{height:11px;border-radius:99px;background:rgba(0,0,0,.12);overflow:hidden;margin-top:3px}
+.rfill{display:block;height:100%;border-radius:99px;background:#aaa}.rfill.g{background:#25b05a}.rfill.y{background:#f0a81c}.rfill.r{background:#e0405a}
+.tile{background:rgba(255,255,255,.6);border-radius:14px;padding:10px 4px;text-align:center}.tile b{display:block;font-size:1.35rem}.tile small{font-weight:700;opacity:.75}

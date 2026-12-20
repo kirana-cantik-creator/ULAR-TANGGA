@@ -2,7 +2,7 @@
 'use strict';
 /* ===== KIRANA MAIN ULAR TANGGA - dibuat oleh KIRANA CANTIK ===== */
 /* ---------- util ---------- */
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 const GAME_URL = 'https://kirana-cantik-creator.github.io/ULAR-TANGGA/';
 const SHARE_TEXT = '🎲🐍 Ayo main KIRANA MAIN ULAR TANGGA! Ular tangga seru sambil belajar matematika, gratis dan bisa dimainkan offline.\n👉 ' + GAME_URL + '\nDibuat oleh KIRANA CANTIK';
 const waLink = t => 'https://wa.me/?text=' + encodeURIComponent(t || SHARE_TEXT);
@@ -38,6 +38,7 @@ const DEFAULT_SETTINGS = {
   mode: 'klasik',
   board: 'klasik',         // model papan, lihat BOARDS
   size: 100,               // panjang papan: 100 | 200 | 300 | 500 | 1000
+  pairing: 0,              // susunan tim (mode Duel Tim): 0 | 1 | 2
   count: 'cpu',            // cpu | 2 | 3 | 4
   rules: { six: true, exact: true, snakeSave: false, ladderFail: false },
   players: [
@@ -73,7 +74,7 @@ function rememberNames(names) {
   store.set('favnames', f);
 }
 
-const DEFAULT_STATS = () => ({ games: 0, wins: 0, correct: 0, wrong: 0, ladders: 0, snakes: 0, finishes: 0, perfect: 0, totalScore: 0, players: {}, ach: {} });
+const DEFAULT_STATS = () => ({ games: 0, wins: 0, correct: 0, wrong: 0, ladders: 0, snakes: 0, finishes: 0, perfect: 0, totalScore: 0, bestStreak: 0, gifts: 0, teamWins: 0, maxSize: 0, players: {}, ach: {} });
 let ST = Object.assign(DEFAULT_STATS(), store.get('stats', {}));
 let HIST = store.get('history', []);
 const saveStats = () => store.set('stats', ST);
@@ -562,7 +563,11 @@ function confLoop() {
 
 /* ---------- papan: 100 kotak, ular, tangga ---------- */
 let LADDERS = {}, SNAKES = {};
-let N = 100, ROWS = 10; // N = jumlah kotak papan, ROWS = jumlah baris
+let N = 100, ROWS = 10;
+let GIFTS = new Set(); // kotak hadiah (hanya papan > 100 kotak)
+const PAIRINGS = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]];
+const whoName = p => (p.members && p.members.length) ? p.members[p.mi % p.members.length] : p.name;
+const teamLabel = p => p.members ? p.name + ' (' + p.members.join(' & ') + ')' : p.name; // N = jumlah kotak papan, ROWS = jumlah baris
 const SIZES = [100, 200, 300, 500, 1000];
 const validSize = v => SIZES.includes(+v) ? +v : 100;
 const BUILTIN_BOARDS = [
@@ -618,6 +623,13 @@ function applyBoard() {
   if (m.id === 'acak') { const g = tileBoard(null, null, N / 100, true); L = g.L; Sn = g.S; }
   else if (N > 100) { const g = tileBoard(L, Sn, N / 100, false); L = g.L; Sn = g.S; }
   LADDERS = Object.assign({}, L); SNAKES = Object.assign({}, Sn);
+  computeGifts();
+}
+function computeGifts() {
+  GIFTS = new Set();
+  if (N <= 100) return;
+  const used = new Set([...Object.keys(LADDERS).map(Number), ...Object.values(LADDERS), ...Object.keys(SNAKES).map(Number), ...Object.values(SNAKES), 1]);
+  for (let g = 25; g < N - 5; g += 50) { let c = g; while (used.has(c)) c++; GIFTS.add(c); }
 }
 const SNAKE_COLORS = ['#2fbf4a', '#e8264f', '#8f45e8', '#ff8a1a', '#1aa3d8', '#e6b800', '#d6338c', '#16a085', '#7f8c1a', '#c0392b'];
 function cellRC(n) { const i = n - 1, row = Math.floor(i / 10), col = row % 2 === 0 ? i % 10 : 9 - (i % 10); return { row, col }; }
@@ -640,7 +652,7 @@ function buildBoard() {
     for (let c = 0; c < 10; c++) {
       const n = row * 10 + (row % 2 === 0 ? c + 1 : 10 - c);
       const d = document.createElement('div');
-      d.className = 'cell n' + (n % 6) + (n === 1 ? ' start' : '') + (n === N ? ' finish' : (n % 100 === 0 ? ' mile' : ''));
+      d.className = 'cell n' + (n % 6) + (n === 1 ? ' start' : '') + (n === N ? ' finish' : (n % 100 === 0 ? ' mile' : '')) + (GIFTS.has(n) ? ' gift' : '');
       d.textContent = n; d.dataset.n = n; cells.appendChild(d);
     }
   }
@@ -722,15 +734,20 @@ const MODES = {
   cepat: { name: 'Cepat', icon: '⚡', desc: 'Waktu menjawab hanya 10 detik, animasi cepat, bonus poin jika menjawab cepat.' },
   tantangan: { name: 'Tantangan', icon: '🔥', desc: 'Soal sedang & sulit. Benar: maju bonus 3 kotak. Salah: kehilangan giliran berikutnya.' },
   komputer: { name: 'Melawan Komputer', icon: '🤖', desc: 'Kamu melawan komputer pintar. Soal mengikuti Pengaturan.' },
+  tim: { name: 'Duel Tim', icon: '🤝', desc: '2 tim dari 4 pemain. Satu pion per tim; anggota tim bergantian melempar dan menjawab.' },
   bebas: { name: 'Bebas', icon: '🕊️', desc: 'Tanpa pertanyaan sama sekali. Murni keberuntungan!' }
 };
 
 function buildPlayers() {
+  if (S.mode === 'tim') {
+    const base = S.players.slice(0, 4).map((p, i) => ({ name: (p.name || '').trim().slice(0, 16) || ('Pemain ' + (i + 1)), avatar: p.avatar }));
+    return (PAIRINGS[S.pairing] || PAIRINGS[0]).map((idx, i) => ({ id: i, name: 'Tim ' + 'AB'[i], members: idx.map(k => base[k].name), mi: 0, team: true, avatar: '👥', color: COLORS[i], cpu: false, pos: 1, score: 0, correct: 0, wrong: 0, streak: 0, skip: false, ladders: 0, snakes: 0 }));
+  }
   const cpuGame = S.mode === 'komputer' || S.count === 'cpu';
   let list;
   if (cpuGame) list = [Object.assign({}, S.players[0], { cpu: false }), { name: 'Komputer', avatar: '🤖', color: COLORS[1], cpu: true }];
   else list = S.players.slice(0, parseInt(S.count, 10)).map(p => Object.assign({}, p, { cpu: false }));
-  return list.map((p, i) => ({ id: i, name: (p.name || '').trim().slice(0, 16) || ('Pemain ' + (i + 1)), avatar: p.avatar, color: p.color, cpu: !!p.cpu, pos: 1, score: 0, correct: 0, wrong: 0, skip: false, ladders: 0, snakes: 0 }));
+  return list.map((p, i) => ({ id: i, name: (p.name || '').trim().slice(0, 16) || ('Pemain ' + (i + 1)), avatar: p.avatar, color: p.color, cpu: !!p.cpu, pos: 1, score: 0, correct: 0, wrong: 0, streak: 0, skip: false, ladders: 0, snakes: 0 }));
 }
 
 function startGame() {
@@ -743,13 +760,13 @@ function startGame() {
     if (S.mode === 'cepat') time = 10;
     if (S.mode === 'tantangan') { levels = [3, 4]; time = S.time || 30; }
   }
-  G = { id: ++gid, players, cur: 0, mode: S.mode, qMode, levels, time, busy: false, over: false, qOpen: false, turns: 0, log: [] };
+  G = { id: ++gid, players, cur: 0, mode: S.mode, qMode, levels, time, busy: false, over: false, qOpen: false, turns: 0, log: [], gt: [] };
   setSpeedVars();
-  applyBoard(); G.size = N; rememberNames(players.filter(p => !p.cpu).map(p => p.name));
+  applyBoard(); G.size = N; rememberNames([].concat(...players.filter(p => !p.cpu).map(p => p.members || [p.name])));
   showScreen('game');
   buildBoard(); buildDice(); renderPawns(); renderPlayers(); renderTurn(); setControls(); syncAudioButtons();
   $('#infoLine').textContent = 'Ayo lempar dadunya!';
-  $('#miniLog').textContent = `Papan ${boardById(S.board).name}${N > 100 ? ' ' + N + ' kotak' : ''} · Mode ${MODES[S.mode].name} · ${players.length} pemain · ${qMode === 'mati' ? 'tanpa pertanyaan' : 'pertanyaan ' + qMode}`;
+  $('#miniLog').textContent = `Papan ${boardById(S.board).name}${N > 100 ? ' ' + N + ' kotak' : ''} · Mode ${MODES[S.mode].name} · ${S.mode === 'tim' ? '2 tim' : players.length + ' pemain'} · ${qMode === 'mati' ? 'tanpa pertanyaan' : 'pertanyaan ' + qMode}`;
   if (S.questions === 'mati' && S.mode !== 'bebas') toast('Pertanyaan sedang dimatikan di Pengaturan');
   else toast('Giliran pertama: ' + players[0].name);
   if (S.music) startMusic();
@@ -761,8 +778,8 @@ function startGame() {
 const SAVE_V = 1;
 function saveGame() {
   if (!G || G.over) return;
-  store.set('game', { v: SAVE_V, t: Date.now(), mode: G.mode, qMode: G.qMode, levels: G.levels, time: G.time, cur: G.cur, turns: G.turns, board: S.board, size: N, L: LADDERS, S: SNAKES,
-    players: G.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, cpu: p.cpu, pos: p.pos, score: p.score, correct: p.correct, wrong: p.wrong, skip: p.skip, ladders: p.ladders, snakes: p.snakes })) });
+  store.set('game', { v: SAVE_V, t: Date.now(), mode: G.mode, qMode: G.qMode, levels: G.levels, time: G.time, cur: G.cur, turns: G.turns, gt: G.gt || [], board: S.board, size: N, L: LADDERS, S: SNAKES,
+    players: G.players.map(p => ({ id: p.id, name: p.name, avatar: p.avatar, color: p.color, cpu: p.cpu, pos: p.pos, score: p.score, correct: p.correct, wrong: p.wrong, skip: p.skip, ladders: p.ladders, snakes: p.snakes, members: p.members, mi: p.mi, team: p.team, streak: p.streak || 0 })) });
 }
 const clearSave = () => store.del('game');
 function loadSavedGame() {
@@ -777,7 +794,8 @@ function resumeGame() {
   closeAllModals();
   N = validSize(g.size); ROWS = N / 10;
   LADDERS = Object.assign({}, g.L); SNAKES = Object.assign({}, g.S);
-  G = { id: ++gid, size: N, players: g.players.map(p => Object.assign({}, p)), cur: g.cur, mode: g.mode, qMode: g.qMode, levels: g.levels || null, time: g.time || 0, busy: false, over: false, qOpen: false, turns: g.turns || 0, log: [] };
+  computeGifts();
+  G = { id: ++gid, size: N, gt: Array.isArray(g.gt) ? g.gt : [], players: g.players.map(p => Object.assign({}, p)), cur: g.cur, mode: g.mode, qMode: g.qMode, levels: g.levels || null, time: g.time || 0, busy: false, over: false, qOpen: false, turns: g.turns || 0, log: [] };
   setSpeedVars(); showScreen('game');
   buildBoard(); buildDice(); renderPawns(); renderPlayers(); renderTurn(); setControls(); syncAudioButtons();
   $('#infoLine').textContent = 'Permainan dilanjutkan';
@@ -834,12 +852,12 @@ function spark(cell, emoji) {
 function playerWins(name) { return (ST.players[name] && ST.players[name].wins) || 0; }
 function renderPlayers() {
   $('#players').innerHTML = G.players.map(p => `<div class="pcard${p === cur() && !G.over ? ' act' : ''}" id="pc-${p.id}" style="background:${esc(p.color)}">
-    <div class="pav">${esc(p.avatar)}</div><div class="pi"><b>${esc(p.name)}</b>Kotak <span class="pp">${p.pos}</span> · 🏆${playerWins(p.name)}</div><div class="sc" title="Skor">⭐${p.score}</div></div>`).join('');
+    <div class="pav">${esc(p.avatar)}</div><div class="pi"><b>${esc(p.name)}</b>Kotak <span class="pp">${p.pos}</span>${p.members ? ' · ' + esc(p.members.join(' & ')) : ' · 🏆' + playerWins(p.name)}</div><div class="sc" title="Skor">⭐${p.score}</div></div>`).join('');
 }
 function renderTurn() {
   const p = cur(), t = $('#turnBanner');
   t.style.background = p.color;
-  t.innerHTML = `<span class="tav">${esc(p.avatar)}</span><span>Giliran: <b>${esc(p.name)}</b>${p.cpu ? ' (komputer)' : ''}</span>`;
+  t.innerHTML = `<span class="tav">${esc(p.avatar)}</span><span>Giliran: ${p.members ? esc(p.name) + ' · <b>' + esc(whoName(p)) + '</b>' : '<b>' + esc(p.name) + '</b>'}${p.cpu ? ' (komputer)' : ''}</span>`;
   $$('.pcard').forEach((e, i) => e.classList.toggle('act', i === G.cur && !G.over));
   layoutPawns(); followPawn(p.pos);
 }
@@ -858,8 +876,8 @@ async function doTurn() {
   const id = G.id, p = cur();
   G.busy = true; setControls(); G.turns++;
   const roll = await rollDice(); if (stale(id)) return;
-  $('#infoLine').textContent = `${p.name} mendapat angka ${roll}`;
-  logLine(`🎲 ${p.name}: dadu ${roll}`);
+  $('#infoLine').textContent = `${whoName(p)} mendapat angka ${roll}`;
+  logLine(`🎲 ${whoName(p)}: dadu ${roll}`);
   // jalur langkah (dengan aturan pantul bila harus pas 100)
   const target = p.pos + roll, path = [];
   if (target <= N) { for (let c = p.pos + 1; c <= target; c++) path.push(c); }
@@ -893,16 +911,19 @@ async function doTurn() {
       for (let c = p.pos + 1; c <= to; c++) { p.pos = c; putPawn(p, c); sfx('step'); await sleep(gSpeed().step); if (stale(id)) return; }
     } else if (!qr.correct && !qr.skipped) { p.skip = true; toast('Salah! Giliran berikutnya dilewati.'); }
   }
+  if (GIFTS.has(p.pos) && !G.gt.includes(p.pos)) { await takeGift(p); if (stale(id)) return; }
   layoutPawns(); renderPlayers();
   await sleep(gSpeed().pause); if (stale(id)) return;
 
   G.busy = false;
-  if (roll === 6 && S.rules.six && !p.skip) { toast(`🎉 Angka 6! ${p.name} main lagi`); sfx('turn'); renderTurn(); setControls(); saveGame(); if (p.cpu) scheduleCpu(); return; }
+  const viaGift = !!p.bonusTurn; p.bonusTurn = false;
+  if ((roll === 6 && S.rules.six || viaGift) && !p.skip) { toast(viaGift ? `🎁 Giliran lagi untuk ${whoName(p)}!` : `🎉 Angka 6! ${whoName(p)} main lagi`); sfx('turn'); renderTurn(); setControls(); saveGame(); if (p.cpu) scheduleCpu(); return; }
   nextTurn();
 }
 
 function nextTurn() {
   const n = G.players.length; let guard = 0;
+  { const pv = cur(); if (pv && pv.members) pv.mi = (pv.mi + 1) % pv.members.length; }
   do {
     G.cur = (G.cur + 1) % n;
     const p = cur();
@@ -910,7 +931,7 @@ function nextTurn() {
     break;
   } while (++guard < 4);
   G.busy = false; renderPlayers(); renderTurn(); setControls(); sfx('turn'); saveGame();
-  if (n > 1) toast(`Giliran: ${cur().name}`, 1400);
+  if (n > 1) toast(`Giliran: ${cur().members ? cur().name + ' · ' + whoName(cur()) : cur().name}`, 1400);
   if (cur().cpu) scheduleCpu();
 }
 
@@ -933,7 +954,26 @@ async function slide(p, from, to) {
   p.pos = to; el.classList.remove('slide'); layoutPawns(); renderPlayers();
 }
 
+async function takeGift(p) {
+  const id = G.id; G.gt.push(p.pos); ST.gifts++;
+  const r = rndInt(1, 3); let msg;
+  if (r === 1) { p.score += 25; msg = '⭐ +25 poin'; }
+  else if (r === 2) { p.bonusTurn = true; msg = '🎲 Giliran lagi!'; }
+  else {
+    msg = '🚀 Maju 3 kotak'; const to = Math.min(N - 1, p.pos + 3);
+    for (let c = p.pos + 1; c <= to; c++) { p.pos = c; putPawn(p, c); followPawn(c); sfx('step'); await sleep(gSpeed().step); if (stale(id)) return; }
+  }
+  spark(p.pos, '🎁'); sfx('ladder'); toast('🎁 Kotak Hadiah! ' + msg, 2200); logLine(`🎁 ${whoName(p)} dapat hadiah: ${msg}`);
+  saveStats(); checkAch(); renderPlayers(); layoutPawns();
+  await sleep(gSpeed().pause + 300);
+}
+
 /* ---------- pertanyaan ---------- */
+function bumpCat(name, cat, diff, ok) {
+  const o = ST.players[name] = ST.players[name] || { games: 0, wins: 0, score: 0, correct: 0, wrong: 0 };
+  o.cats = o.cats || {}; const a = o.cats[cat] = o.cats[cat] || [0, 0]; a[ok ? 0 : 1]++;
+  o.diffs = o.diffs || {}; const d = o.diffs[diff] = o.diffs[diff] || [0, 0]; d[ok ? 0 : 1]++;
+}
 function bumpPlayerStat(name, key, v = 1) { const o = ST.players[name] = ST.players[name] || { games: 0, wins: 0, score: 0, correct: 0, wrong: 0 }; o[key] = (o[key] || 0) + v; }
 
 function askQuestion(p, cell) {
@@ -943,7 +983,7 @@ function askQuestion(p, cell) {
     G.qOpen = true; setControls();
     const optional = G.qMode === 'opsional';
     const o = openModal(`<div class="row sp"><h3 style="margin:0">❓ Kotak ${cell}</h3><span><span class="chip d${q.diff}">${esc(DIFFS[q.diff])}</span><span class="chip">${esc(CATS[q.cat] || '')}</span></span></div>
-      <div class="row" style="margin-top:4px"><span class="pdot" style="background:${esc(p.color)}">${esc(p.avatar)}</span><b>${esc(p.name)}</b>${p.cpu ? ' <small>(komputer berpikir...)</small>' : ''}</div>
+      <div class="row" style="margin-top:4px"><span class="pdot" style="background:${esc(p.color)}">${esc(p.avatar)}</span><b>${esc(p.members ? p.name + ' · ' + whoName(p) : p.name)}</b>${p.cpu ? ' <small>(komputer berpikir...)</small>' : ''}</div>
       ${G.time > 0 ? `<div class="timer"><i id="qTimer"></i></div>` : ''}
       <div class="qtext">${esc(q.text)}</div>
       <div class="opts">${q.opts.map((t, i) => `<button class="opt" data-i="${i}"><b>${'ABCD'[i]}</b><span>${esc(t)}</span></button>`).join('')}</div>
@@ -960,16 +1000,16 @@ function askQuestion(p, cell) {
         pts = 10 + 5 * (q.diff - 1);
         if (G.mode === 'matematika') pts *= 2;
         if (G.mode === 'cepat' && G.time > 0 && (Date.now() - t0) < G.time * 500) pts += 5;
-        p.score += pts; p.correct++; ST.correct++; bumpPlayerStat(p.name, 'correct'); sfx('right'); spark(cell, '⭐'); confetti(24);
+        p.score += pts; p.correct++; ST.correct++; p.streak = (p.streak || 0) + 1; ST.bestStreak = Math.max(ST.bestStreak || 0, p.streak); bumpPlayerStat(whoName(p), 'correct'); bumpCat(whoName(p), q.cat, q.diff, true); { const so = ST.players[whoName(p)]; so.best = Math.max(so.best || 0, p.streak); } sfx('right'); spark(cell, '⭐'); confetti(24);
       } else {
-        p.score = Math.max(0, p.score - 2); p.wrong++; ST.wrong++; bumpPlayerStat(p.name, 'wrong'); sfx('wrong');
+        p.score = Math.max(0, p.score - 2); p.wrong++; ST.wrong++; p.streak = 0; bumpPlayerStat(whoName(p), 'wrong'); bumpCat(whoName(p), q.cat, q.diff, false); sfx('wrong');
       }
       saveStats(); checkAch(); renderPlayers();
       $('#qRes', o).innerHTML = ok
         ? `<div class="result ok"><div class="mrow">${mascot()}<div>✅ Benar! +${pts} poin 🎉<br><i>${esc(pick(MASCOT_OK))}</i><br>${esc(q.exp || '')}</div></div></div>`
         : `<div class="result no"><div class="mrow">${mascot()}<div>${timeout ? '⏰ Waktu habis!' : '❌ Belum tepat.'} Jawaban benar: <b>${'ABCD'[q.ans]}. ${esc(q.opts[q.ans])}</b> (−2 poin)<br><i>${esc(pick(MASCOT_NO))}</i><br>${esc(q.exp || 'Coba lagi di soal berikutnya ya!')}</div></div></div>`;
       const sk = $('#qSkip', o); if (sk) sk.hidden = true;
-      logLine(`${ok ? '✅' : '❌'} ${p.name} ${ok ? 'benar' : 'salah'} (kotak ${cell})`);
+      logLine(`${ok ? '✅' : '❌'} ${whoName(p)} ${ok ? 'benar' : 'salah'} (kotak ${cell})`);
       const res = { asked: true, correct: ok, skipped: false, timeout: !!timeout };
       if (p.cpu) setTimeout(() => { if (!stale(id)) finish(res); else closeModal(o); }, 1300 + gSpeed().pause);
       else { const nb = $('#qNext', o); nb.hidden = false; nb.onclick = () => finish(res); nb.focus(); }
@@ -1003,21 +1043,22 @@ async function endGame(winner) {
   const players = G.players;
   ST.games++; ST.wins++; ST.finishes++;
   if (winner.correct >= 5 && winner.wrong === 0) ST.perfect++;
+  ST.maxSize = Math.max(ST.maxSize || 0, N); if (winner.members) ST.teamWins = (ST.teamWins || 0) + 1;
   players.forEach(p => {
-    bumpPlayerStat(p.name, 'games'); bumpPlayerStat(p.name, 'score', p.score); ST.totalScore += p.score;
-    if (p === winner) bumpPlayerStat(p.name, 'wins');
+    (p.members || [p.name]).forEach(nm => { bumpPlayerStat(nm, 'games'); bumpPlayerStat(nm, 'score', p.score); if (p === winner) bumpPlayerStat(nm, 'wins'); });
+    ST.totalScore += p.score;
   });
   // hitung kemenangan hanya sekali per permainan (ST.wins dihitung untuk pemenang)
-  HIST.unshift({ t: Date.now(), mode: G.mode, size: N, winner: winner.name, turns: G.turns, players: players.map(p => ({ name: p.name, score: p.score, pos: p.pos, avatar: p.avatar })) });
+  HIST.unshift({ t: Date.now(), mode: G.mode, size: N, winner: teamLabel(winner), turns: G.turns, players: players.map(p => ({ name: teamLabel(p), score: p.score, pos: p.pos, avatar: p.avatar })) });
   HIST = HIST.slice(0, 100);
   saveStats(); saveHist(); checkAch(); autoSync();
   await sleep(1200); if (stale(id)) return;
   const ranked = players.slice().sort((a, b) => (b === winner) - (a === winner) || b.pos - a.pos || b.score - a.score);
-  const o = openModal(`<div class="winbox">${mascot('big')}<div class="trophy">🏆</div><h3 style="font-size:1.5rem;margin:4px 0">${esc(winner.avatar)} ${esc(winner.name)} MENANG!</h3>
+  const o = openModal(`<div class="winbox">${mascot('big')}<div class="trophy">🏆</div><h3 style="font-size:1.5rem;margin:4px 0">${esc(winner.avatar)} ${esc(winner.name)} MENANG!</h3>${winner.members ? `<p style="margin:0"><b>${esc(winner.members.join(' & '))}</b></p>` : ''}
     <p style="margin:2px 0 10px">Selamat! Mencapai kotak ${N} dalam ${G.turns} lemparan 🎉</p>
     ${ranked.map((p, i) => `<div class="rank" style="border-left:8px solid ${esc(p.color)}"><span class="no">${['🥇', '🥈', '🥉', '4️⃣'][i]}</span><span>${esc(p.avatar)} <b>${esc(p.name)}</b><br><small>Kotak ${p.pos} · ✅${p.correct} ❌${p.wrong}</small></span><span class="sc"><b>⭐${p.score}</b></span></div>`).join('')}
     <div class="row" style="justify-content:center;margin-top:12px"><button class="btn green" data-w="again">🔁 Main Lagi</button><button class="btn blue" data-w="menu">🏠 Menu</button></div>
-    <div class="row" style="justify-content:center;margin-top:8px"><a class="btn gold small" target="_blank" rel="noopener" href="${esc(waLink('🏆 ' + winner.name + ' menang di KIRANA MAIN ULAR TANGGA dengan skor ' + winner.score + '! Yuk coba mainkan juga 👉 ' + GAME_URL))}">💬 Bagikan hasil ke WhatsApp</a></div></div>`);
+    <div class="row" style="justify-content:center;margin-top:8px"><a class="btn gold small" target="_blank" rel="noopener" href="${esc(waLink('🏆 ' + teamLabel(winner) + ' menang di KIRANA MAIN ULAR TANGGA dengan skor ' + winner.score + '! Yuk coba mainkan juga 👉 ' + GAME_URL))}">💬 Bagikan hasil ke WhatsApp</a></div></div>`);
   o.addEventListener('click', e => {
     const b = e.target.closest('[data-w]'); if (!b) return;
     closeModal(o);
@@ -1038,7 +1079,16 @@ const ACH = [
   { id: 'lad10', icon: '🪜', name: 'Pendaki Tangga', desc: 'Naik tangga 10 kali', ok: s => s.ladders >= 10 },
   { id: 'snk10', icon: '🐍', name: 'Sahabat Ular', desc: 'Digigit ular 10 kali', ok: s => s.snakes >= 10 },
   { id: 'g10', icon: '🎲', name: 'Pemain Setia', desc: 'Main 10 permainan', ok: s => s.games >= 10 },
-  { id: 'sc500', icon: '⭐', name: 'Kolektor Bintang', desc: 'Kumpulkan 500 skor total', ok: s => s.totalScore >= 500 }
+  { id: 'sc500', icon: '⭐', name: 'Kolektor Bintang', desc: 'Kumpulkan 500 skor total', ok: s => s.totalScore >= 500 },
+  { id: 'str5', icon: '🔥', name: 'Beruntun 5', desc: '5 jawaban benar berturut-turut', ok: s => s.bestStreak >= 5 },
+  { id: 'str10', icon: '⚡', name: 'Beruntun 10', desc: '10 jawaban benar berturut-turut', ok: s => s.bestStreak >= 10 },
+  { id: 'str20', icon: '🌟', name: 'Tak Terkalahkan', desc: '20 jawaban benar berturut-turut', ok: s => s.bestStreak >= 20 },
+  { id: 'long200', icon: '🧭', name: 'Penjelajah', desc: 'Tamatkan papan 200 kotak atau lebih', ok: s => s.maxSize >= 200 },
+  { id: 'long500', icon: '🏔️', name: 'Penakluk 500', desc: 'Tamatkan papan 500 kotak atau lebih', ok: s => s.maxSize >= 500 },
+  { id: 'long1000', icon: '🚀', name: 'Legenda 1000', desc: 'Tamatkan papan 1000 kotak', ok: s => s.maxSize >= 1000 },
+  { id: 'team1', icon: '🤝', name: 'Kompak!', desc: 'Menang di mode Duel Tim', ok: s => s.teamWins >= 1 },
+  { id: 'gift5', icon: '🎁', name: 'Pemburu Hadiah', desc: 'Ambil 5 kotak hadiah', ok: s => s.gifts >= 5 },
+  { id: 'gift20', icon: '🎀', name: 'Raja Hadiah', desc: 'Ambil 20 kotak hadiah', ok: s => s.gifts >= 20 }
 ];
 const MEDALS = [{ icon: '🥉', name: 'Medali Perunggu', need: 1 }, { icon: '🥈', name: 'Medali Perak', need: 5 }, { icon: '🥇', name: 'Medali Emas', need: 10 }, { icon: '👑', name: 'Mahkota Juara', need: 25 }];
 function checkAch() {
@@ -1051,8 +1101,8 @@ const SYNC_DEF = { owner: 'kirana-cantik-creator', repo: 'ULAR-TANGGA', branch: 
 const getSync = () => Object.assign({}, SYNC_DEF, store.get('sync', {}) || {});
 const setSyncCfg = o => store.set('sync', o);
 const getToken = () => String(store.get('ghtoken', '') || '');
-const NUMKEYS = ['games', 'wins', 'correct', 'wrong', 'ladders', 'snakes', 'finishes', 'perfect', 'totalScore'];
-const SYNC_SET_KEYS = ['theme', 'board', 'size', 'mode', 'count', 'difficulty', 'time', 'speed', 'questions', 'rules', 'players'];
+const NUMKEYS = ['games', 'wins', 'correct', 'wrong', 'ladders', 'snakes', 'finishes', 'perfect', 'totalScore', 'bestStreak', 'gifts', 'teamWins', 'maxSize'];
+const SYNC_SET_KEYS = ['theme', 'board', 'size', 'mode', 'count', 'difficulty', 'time', 'speed', 'questions', 'rules', 'players', 'pairing'];
 
 function b64enc(str) { const bytes = new TextEncoder().encode(str); let bin = ''; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192)); return btoa(bin); }
 function b64dec(b64) { const bin = atob(String(b64).replace(/\s/g, '')); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new TextDecoder().decode(bytes); }
@@ -1084,7 +1134,8 @@ function mergeSnapshot(r) {
   if (r.stats && typeof r.stats === 'object') {
     NUMKEYS.forEach(k => { ST[k] = Math.max(+ST[k] || 0, +r.stats[k] || 0); });
     const rp = r.stats.players || {};
-    Object.keys(rp).forEach(n => { const a = ST.players[n] = ST.players[n] || {}, b = rp[n] || {}; ['games', 'wins', 'score', 'correct', 'wrong'].forEach(k => { a[k] = Math.max(+a[k] || 0, +b[k] || 0); }); });
+    Object.keys(rp).forEach(n => { const a = ST.players[n] = ST.players[n] || {}, b = rp[n] || {}; ['games', 'wins', 'score', 'correct', 'wrong', 'best'].forEach(k => { a[k] = Math.max(+a[k] || 0, +b[k] || 0); });
+      ['cats', 'diffs'].forEach(g => { if (b[g] && typeof b[g] === 'object') { a[g] = a[g] || {}; Object.keys(b[g]).forEach(k => { const x = a[g][k] = a[g][k] || [0, 0], y = b[g][k] || []; x[0] = Math.max(x[0], +y[0] || 0); x[1] = Math.max(x[1], +y[1] || 0); }); } }); });
     ST.ach = Object.assign({}, r.stats.ach || {}, ST.ach || {});
     saveStats();
   }
@@ -1099,6 +1150,7 @@ function mergeSnapshot(r) {
     if (BOARDS.some(b => b.id === s.board)) S.board = s.board;
     if (SIZES.includes(+s.size)) S.size = +s.size;
     if (MODES[s.mode]) S.mode = s.mode;
+    if ([0, 1, 2].includes(+s.pairing)) S.pairing = +s.pairing;
     if (['cpu', '2', '3', '4'].includes(String(s.count))) S.count = String(s.count);
     if (['campuran', '1', '2', '3', '4'].includes(String(s.difficulty))) S.difficulty = String(s.difficulty);
     if (['lambat', 'normal', 'cepat'].includes(s.speed)) S.speed = s.speed;
@@ -1236,13 +1288,14 @@ const MENU = [
   { t: 'Pengelola Soal', ic: '📝', c: 'purple', go: 'editor' },
   { t: 'Sinkron GitHub', ic: '☁️', c: 'blue', go: 'sync' },
   { t: 'Statistik', ic: '📊', c: 'green', go: 'stats' },
+  { t: 'Laporan Belajar', ic: '📈', c: 'blue', go: 'report' },
   { t: 'Papan Peringkat', ic: '🏆', c: 'gold', go: 'board' },
   { t: 'Pengaturan', ic: '⚙️', c: 'blue', go: 'settings' },
   { t: 'Petunjuk Permainan', ic: '📖', c: 'orange', go: 'help' },
   { t: 'Informasi Game', ic: 'ℹ️', c: 'pink', go: 'info' },
   { t: 'Bagikan ke WhatsApp', ic: '💬', c: 'green', href: true }
 ];
-const RENDER = { sync: renderSync, menu: renderMenu, players: renderPlayersScreen, pset: renderPset, mode: renderModeScreen, boards: renderBoardsScreen, bedit: renderBoardEditor, theme: renderThemeScreen, editor: renderEditor, stats: renderStats, board: renderBoardScreen, settings: renderSettings, help: renderHelp, info: renderInfo };
+const RENDER = { report: renderReport, sync: renderSync, menu: renderMenu, players: renderPlayersScreen, pset: renderPset, mode: renderModeScreen, boards: renderBoardsScreen, bedit: renderBoardEditor, theme: renderThemeScreen, editor: renderEditor, stats: renderStats, board: renderBoardScreen, settings: renderSettings, help: renderHelp, info: renderInfo };
 function showScreen(id, noPush) {
   $$('.screen').forEach(s => s.classList.toggle('on', s.id === 's-' + id));
   curScreen = id;
@@ -1304,8 +1357,12 @@ function renderPset() {
 /* ---------- mode ---------- */
 function renderModeScreen() {
   $('#b-mode').innerHTML = `<div class="card"><h3>Pilih mode permainan</h3><div class="grid2">${Object.keys(MODES).map(k => { const m = MODES[k]; return `<div class="choice${S.mode === k ? ' sel' : ''}" data-act="set-mode" data-v="${k}"><span class="ic">${m.icon}</span>${esc(m.name)}<small>${esc(m.desc)}</small></div>`; }).join('')}</div></div>
-    ${sizeCard()}
+    ${S.mode === 'tim' ? pairingCard() : ''}${sizeCard()}
     <button class="btn pink big" data-act="start">▶ MULAI BERMAIN</button>`;
+}
+function pairingCard() {
+  const n = S.players.map(p => esc(p.name));
+  return `<div class="card"><h3>🤝 Susunan tim</h3><div class="pillrow">${PAIRINGS.map((pr, i) => `<button class="pill${S.pairing === i ? ' sel' : ''}" data-act="set-pairing" data-v="${i}">${n[pr[0][0]]} + ${n[pr[0][1]]} &nbsp;vs&nbsp; ${n[pr[1][0]]} + ${n[pr[1][1]]}</button>`).join('')}</div><small>Nama diambil dari Pengaturan Pemain. Tip: tombol Pemain Keluarga mengisi KIRANA, AYAH DENI, IBU RURIN, KEVIN.</small></div>`;
 }
 
 /* ---------- panjang papan ---------- */
@@ -1419,6 +1476,26 @@ function renderSettings() {
     <button class="btn red small" data-act="clear-all">⚠️ Hapus Semua Data</button></div></div>`;
 }
 
+/* ---------- laporan belajar ---------- */
+const RP = { name: '' };
+function renderReport() {
+  const tot = n => { const o = ST.players[n] || {}; return (o.correct || 0) + (o.wrong || 0); };
+  const names = Object.keys(ST.players).filter(n => tot(n) > 0).sort((a, b) => tot(b) - tot(a));
+  if (!names.length) { $('#b-report').innerHTML = '<div class="card"><h3>📈 Laporan Belajar</h3><p>Belum ada data. Mainkan permainan dengan pertanyaan, lalu laporan tiap pemain muncul di sini.</p></div>'; return; }
+  if (!names.includes(RP.name)) RP.name = names[0];
+  const o = ST.players[RP.name], c = o.correct || 0, w = o.wrong || 0, cats = o.cats || {}, diffs = o.diffs || {};
+  const pct = (a, b) => (a + b) ? Math.round(a / (a + b) * 100) : null;
+  const rows = Object.keys(CATS).map(k => { const [a, b] = cats[k] || [0, 0]; return { k, a, b, n: a + b, p: pct(a, b) }; }).filter(r => r.n > 0);
+  const weak = rows.filter(r => r.n >= 3 && r.p < 80).sort((x, y) => x.p - y.p || y.n - x.n).slice(0, 3);
+  const strong = rows.filter(r => r.n >= 3 && r.p >= 80).sort((x, y) => y.p - x.p || y.n - x.n).slice(0, 2);
+  const bar = (label, a, b) => { const p = pct(a, b); return `<div class="rrow"><div class="rl"><span>${esc(label)}</span><b>${p === null ? '-' : p + '%'}</b><small>${a}✅ ${b}❌</small></div><div class="rbar"><i class="rfill ${p === null ? '' : p >= 80 ? 'g' : p >= 50 ? 'y' : 'r'}" style="width:${p || 0}%"></i></div></div>`; };
+  $('#b-report').innerHTML = `<div class="card"><h3>📈 Laporan Belajar</h3><div class="pillrow">${names.map(n => `<button class="pill${n === RP.name ? ' sel' : ''}" data-act="rp-pick" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div></div>
+    <div class="card"><div class="grid3"><div class="tile"><b>${c + w}</b><small>Soal dijawab</small></div><div class="tile"><b>${acc(c, w)}</b><small>Ketepatan</small></div><div class="tile"><b>${o.best || 0}</b><small>Beruntun terbaik</small></div></div></div>
+    ${rows.length ? `<div class="card"><h3>🎯 Perlu dilatih</h3>${weak.length ? weak.map(r => `<p>• <b>${esc(CATS[r.k])}</b>: ${r.p}% benar (${r.n} soal). Perbanyak latihan jenis soal ini.</p>`).join('') : '<p>Tidak ada kategori yang lemah. Bagus! 🎉</p>'}${strong.length ? `<h3 style="margin-top:10px">💪 Paling kuat</h3>${strong.map(r => `<p>• <b>${esc(CATS[r.k])}</b>: ${r.p}% benar (${r.n} soal)</p>`).join('')}` : ''}</div>
+    <div class="card"><h3>📚 Per kategori</h3>${rows.sort((x, y) => (x.p - y.p) || (y.n - x.n)).map(r => bar(CATS[r.k], r.a, r.b)).join('')}</div>
+    <div class="card"><h3>🎚️ Per tingkat kesulitan</h3>${[1, 2, 3, 4].filter(d => diffs[d]).map(d => bar(DIFFS[d], diffs[d][0], diffs[d][1])).join('') || '<p>-</p>'}</div>` : '<div class="card"><p>Rincian per kategori mulai dicatat sejak versi 1.4. Mainkan beberapa permainan lagi.</p></div>'}`;
+}
+
 /* ---------- statistik ---------- */
 const acc = (c, w) => (c + w) ? Math.round(c / (c + w) * 100) + '%' : '-';
 const fmtDate = t => { try { return new Date(t).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
@@ -1458,6 +1535,9 @@ function renderHelp() {
     ['📏 Papan panjang', '<p>Di <b>Pilih Model Papan</b> atau <b>Pilih Mode Game</b> kamu bisa memilih panjang papan: 100, 200, 300, 500, atau 1000 kotak. Papan akan bergulir mengikuti pion. Permainan tersimpan otomatis, jadi bisa dilanjutkan nanti lewat tombol LANJUTKAN.</p>'],
     ['👨‍👩‍👧‍👦 Pemain Keluarga', '<p>Tekan <b>Pemain Keluarga</b> untuk langsung memilih 4 pemain: KIRANA, AYAH DENI, IBU RURIN, dan KEVIN. Di <b>Pengaturan Pemain</b>, ketuk nama di bawah kolom Nama untuk memakainya.</p>'],
     ['☁️ Sinkron GitHub', '<p>Buka <b>Sinkron GitHub</b> untuk menyimpan soal, papan, statistik, dan pengaturan ke repo GitHub, lalu mengambilnya di HP lain. Butuh token GitHub pribadi (petunjuk ada di halaman itu).</p>'],
+    ['🤝 Duel Tim', '<p>Pilih mode <b>Duel Tim</b> (butuh 4 pemain). Pemain dibagi jadi 2 tim; tiap tim punya satu pion dan anggotanya bergantian melempar dadu dan menjawab. Susunan tim bisa dipilih di layar mode. Skor dan statistik tetap dicatat per orang.</p>'],
+    ['🎁 Kotak Hadiah &amp; Lencana', '<p>Di papan panjang (200 kotak ke atas) ada kotak 🎁 yang memberi hadiah acak: +25 poin, giliran lagi, atau maju 3 kotak. Tiap kotak hadiah hanya bisa diambil sekali per permainan. Kumpulkan lencana seperti Beruntun 5/10/20, Penjelajah, dan Kompak! di halaman Statistik.</p>'],
+    ['📈 Laporan Belajar', '<p>Menu <b>Laporan Belajar</b> menunjukkan ketepatan menjawab tiap orang per kategori soal dan per tingkat kesulitan, plus kategori yang perlu dilatih. Data mulai dicatat sejak versi 1.4.</p>'],
     ['📝 Cara mengedit soal', '<p>Buka <b>Pengelola Soal</b>. Tekan <b>Tambah</b> untuk soal baru, ✏️ untuk mengubah, 🗑️ untuk menghapus. Kamu bisa mengatur kategori, tingkat kesulitan, jawaban benar, pembahasan, dan nomor kotak 1–100. Tersedia juga cari soal, impor/ekspor JSON, dan reset soal bawaan. Semua tersimpan otomatis.</p>'],
     ['🔕 Cara mematikan pertanyaan', '<p>Buka <b>Pengaturan</b> → Pertanyaan matematika → pilih <b>Dimatikan</b>. Atau pilih <b>Mode Bebas</b>. Pilih <b>Opsional</b> bila soal boleh dilewati.</p>'],
     ['🎮 Penjelasan mode', Object.keys(MODES).map(k => `<p><b>${MODES[k].icon} ${esc(MODES[k].name)}</b>: ${esc(MODES[k].desc)}</p>`).join('')]
@@ -1565,14 +1645,16 @@ const ACTIONS = {
   'splash-start'() { showScreen('menu'); if (S.music) startMusic(); },
   async start() { if (loadSavedGame() && !(await confirmBox('Ada permainan yang belum selesai. Mulai permainan baru akan menimpanya. Lanjutkan?', { yes: 'Mulai Baru', danger: true }))) return; startGame(); },
   resume() { resumeGame(); },
-  'set-count'(el) { S.count = el.dataset.v; saveSettings(); renderPlayersScreen(); },
+  'set-count'(el) { S.count = el.dataset.v; if (S.mode === 'tim' && S.count !== '4') { S.mode = 'klasik'; toast('Duel Tim butuh 4 pemain, mode dikembalikan ke Klasik'); } saveSettings(); renderPlayersScreen(); },
+  'rp-pick'(el) { RP.name = el.dataset.v; renderReport(); },
+  'set-pairing'(el) { S.pairing = +el.dataset.v; saveSettings(); renderModeScreen(); },
   'set-avatar'(el) { S.players[+el.dataset.i].avatar = el.dataset.v; saveSettings(); renderPset(); },
   'set-color'(el) {
     const i = +el.dataset.i, c = el.dataset.v, other = S.players.findIndex((p, j) => j !== i && p.color === c);
     if (other >= 0) S.players[other].color = S.players[i].color; // tukar warna agar pion selalu berbeda
     S.players[i].color = c; saveSettings(); renderPset();
   },
-  'set-mode'(el) { S.mode = el.dataset.v; saveSettings(); renderModeScreen(); toast(MODES[S.mode].icon + ' Mode ' + MODES[S.mode].name); },
+  'set-mode'(el) { S.mode = el.dataset.v; if (S.mode === 'tim') S.count = '4'; saveSettings(); renderModeScreen(); toast(MODES[S.mode].icon + ' Mode ' + MODES[S.mode].name); },
   'set-board'(el) { S.board = el.dataset.v; saveSettings(); renderBoardsScreen(); toast(boardById(S.board).icon + ' Papan ' + boardById(S.board).name); },
   async 'copy-link'() { let ok = false; try { await navigator.clipboard.writeText(GAME_URL); ok = true; } catch (e) { try { const t = document.createElement('textarea'); t.value = GAME_URL; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) { } } toast(ok ? 'Tautan tersalin ✅' : GAME_URL, ok ? 1800 : 5000); },
   async 'share-native'() { try { await navigator.share({ title: 'KIRANA MAIN ULAR TANGGA', text: SHARE_TEXT, url: GAME_URL }); } catch (e) { /* dibatalkan */ } },
@@ -1605,7 +1687,7 @@ const ACTIONS = {
   },
   'set-size'(el) { S.size = validSize(el.dataset.v); saveSettings(); $$('[data-act=set-size]').length && (curScreen === 'mode' ? renderModeScreen() : renderBoardsScreen()); toast('📏 Papan ' + S.size + ' kotak'); },
   family() {
-    S.players = FAMILY.map(p => Object.assign({}, p)); S.count = '4';
+    S.players = FAMILY.map(p => Object.assign({}, p)); S.count = '4'; S.pairing = 2; // KIRANA + KEVIN vs AYAH DENI + IBU RURIN
     if (S.mode === 'komputer') S.mode = 'klasik';
     saveSettings(); toast('👨‍👩‍👧‍👦 Pemain Keluarga dipilih: 4 pemain');
     if (curScreen === 'pset') renderPset(); else renderPlayersScreen();
@@ -1682,6 +1764,6 @@ function init() {
   showScreen('splash', true);
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('service-worker.js').catch(() => { });
 }
-window.__KUT = { get G() { return G; }, get S() { return S; }, get Q() { return Q; }, get ST() { return ST; }, get SNAKES() { return SNAKES; }, get LADDERS() { return LADDERS; }, SPEEDS, get BOARDS() { return BOARDS; }, loadSavedGame, validBoard, genRandomBoard, applyBoard };
+window.__KUT = { takeGift, get GIFTS() { return GIFTS; }, get G() { return G; }, get S() { return S; }, get Q() { return Q; }, get ST() { return ST; }, get SNAKES() { return SNAKES; }, get LADDERS() { return LADDERS; }, SPEEDS, get BOARDS() { return BOARDS; }, loadSavedGame, validBoard, genRandomBoard, applyBoard };
 init();
 })();

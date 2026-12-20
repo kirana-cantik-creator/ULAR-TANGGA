@@ -88,3 +88,10 @@ Mulai di kotak 1, lempar dadu, capai kotak 100. Berhenti di kaki tangga = naik, 
 - **8 model papan:** Klasik, Tangga Banyak, Pemula, Waspada Ular, Ular Raja, Zig-Zag, Tanpa Ular, dan Acak (papan baru tiap permainan). Pilih lewat menu *Pilih Model Papan* atau di Pengaturan.
 - **Bagikan via WhatsApp:** tombol di menu utama, halaman Informasi Game, dan layar kemenangan. Tautan yang dibagikan diatur di `script.js` pada konstanta `GAME_URL`.
 - Service worker kini mengutamakan jaringan, jadi pembaruan muncul saat dimuat ulang dan tetap bisa offline.
+
+## Versi 1.4.0
+- **Duel Tim**: 2 tim (2 lawan 2) dari pemain keluarga; anggota bergantian tiap giliran tim. Susunan tim bisa dipilih (3 pilihan).
+- **Laporan Belajar**: ketepatan tiap pemain per kategori dan per tingkat kesulitan, plus kategori yang perlu dilatih.
+- **Lencana baru**: Beruntun 5/10/20, papan panjang 200/500/1000, Kompak (menang tim), pemburu hadiah.
+- **Kotak Hadiah 🎁** di papan panjang (di atas 100): poin bonus, giliran lagi, atau maju 3 kotak. Sekali per game.
+- Sinkron GitHub ikut membawa data baru.
