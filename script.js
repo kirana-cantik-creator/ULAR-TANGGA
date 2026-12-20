@@ -40,7 +40,7 @@ const DEFAULT_SETTINGS = {
   size: 100,               // panjang papan: 100 | 200 | 300 | 500 | 1000
   pairing: 0,              // susunan tim (mode Duel Tim): 0 | 1 | 2
   count: 'cpu',            // cpu | 2 | 3 | 4
-  rules: { six: true, exact: true, snakeSave: false, ladderFail: false },
+  rules: { six: true, exact: true, stay: true, snakeSave: false, ladderFail: false },
   players: [
     { name: 'Kirana', avatar: '🧕', color: COLORS[0] },
     { name: 'Rafi', avatar: '👦', color: COLORS[1] },
@@ -881,12 +881,13 @@ async function doTurn() {
   // jalur langkah (dengan aturan pantul bila harus pas 100)
   const target = p.pos + roll, path = [];
   if (target <= N) { for (let c = p.pos + 1; c <= target; c++) path.push(c); }
+  else if (S.rules.exact && S.rules.stay) { /* kelebihan angka: diam di tempat */ }
   else if (S.rules.exact) { for (let c = p.pos + 1; c <= N; c++) path.push(c); for (let c = N - 1; c >= 2 * N - target; c--) path.push(c); }
   else { for (let c = p.pos + 1; c <= N; c++) path.push(c); }
   for (const c of path) { p.pos = c; putPawn(p, c); followPawn(c); sfx('step'); await sleep(gSpeed().step); if (stale(id)) return; }
   layoutPawns(); renderPlayers();
   if (p.pos >= N) { p.pos = N; await endGame(p); return; }
-  if (path.length && target > N && S.rules.exact) toast('Harus pas ' + N + '! Pion memantul balik.');
+  if (target > N && S.rules.exact) toast(S.rules.stay ? 'Harus pas ' + N + '! Pion diam di tempat.' : 'Harus pas ' + N + '! Pion memantul balik.');
 
   // pertanyaan
   let qr = { asked: false };
@@ -1466,7 +1467,8 @@ function renderSettings() {
     <div class="setrow"><div class="t">Kecepatan animasi<small>Dadu &amp; pion</small></div>${sel('speed', S.speed, [['lambat', 'Lambat'], ['normal', 'Normal'], ['cepat', 'Cepat']])}</div></div>
     <div class="card"><h3>📜 Aturan permainan</h3>
     <div class="setrow"><div class="t">Angka 6 = giliran lagi</div>${sw('six', S.rules.six, 'rule')}</div>
-    <div class="setrow"><div class="t">Harus pas di kotak terakhir<small>Jika lebih, pion memantul balik</small></div>${sw('exact', S.rules.exact, 'rule')}</div>
+    <div class="setrow"><div class="t">Harus pas di kotak terakhir<small>Jika lebih, pion tidak maju</small></div>${sw('exact', S.rules.exact, 'rule')}</div>
+    <div class="setrow"><div class="t">Kelebihan angka: diam di tempat<small>Mati = memantul mundur (bisa kena ular dekat finis)</small></div>${sw('stay', S.rules.stay, 'rule')}</div>
     <div class="setrow"><div class="t">Jawab benar = selamat dari ular</div>${sw('snakeSave', S.rules.snakeSave, 'rule')}</div>
     <div class="setrow"><div class="t">Jawab salah = gagal naik tangga</div>${sw('ladderFail', S.rules.ladderFail, 'rule')}</div></div>
     <div class="card"><h3>🧹 Data</h3><div class="grid2">

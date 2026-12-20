@@ -95,3 +95,6 @@ Mulai di kotak 1, lempar dadu, capai kotak 100. Berhenti di kaki tangga = naik, 
 - **Lencana baru**: Beruntun 5/10/20, papan panjang 200/500/1000, Kompak (menang tim), pemburu hadiah.
 - **Kotak Hadiah 🎁** di papan panjang (di atas 100): poin bonus, giliran lagi, atau maju 3 kotak. Sekali per game.
 - Sinkron GitHub ikut membawa data baru.
+
+## Versi 1.4.1
+- Aturan baru **"Kelebihan angka: diam di tempat"** (aktif secara bawaan): bila dadu melebihi kotak terakhir, pion tidak memantul mundur sehingga tidak berulang kena ular dekat finis. Bisa dimatikan di Pengaturan > Aturan.
